@@ -1,26 +1,266 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/*
+  Tema oficial "Modern Minimalist" (awesome-claude-skills › theme-factory):
+    Charcoal   #36454f  color primario oscuro
+    Slate Gray #708090  acentos medios
+    Light Gray #d3d3d3  fondos y divisores
+    White      #ffffff
+  Tipografía del tema: DejaVu Sans (títulos en negrita y cuerpo).
+  Slate Gray sobre blanco da 3.9:1, no alcanza AA para texto pequeño: se usa
+  solo en bordes y detalles; el texto secundario usa --color-suave (derivado
+  del Charcoal, 6.9:1).
+*/
+@theme {
+  --font-sans: "DejaVu Sans", Verdana, Geneva, system-ui, sans-serif;
+  --font-mono: "DejaVu Sans Mono", Consolas, ui-monospace, monospace;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-charcoal: #36454f;
+  --color-charcoal-oscuro: #26323a;
+  --color-slate: #708090;
+  --color-gris-claro: #d3d3d3;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-fondo: #eef0f1;
+  --color-superficie: #ffffff;
+  --color-borde: #d3d3d3;
+  --color-borde-suave: #e6e8ea;
+  --color-texto: #1f2a31;
+  --color-suave: #4d5b66;
+  --color-acento: #36454f;
+  --color-acento-oscuro: #26323a;
+  --color-peligro: #9b2c2c;
+
+  /* Estados de rama: cada uno con fondo y texto de contraste suficiente */
+  --color-e-creada-bg: #e6e8ea;
+  --color-e-creada-fg: #36454f;
+  --color-e-qa1-bg: #fbeecb;
+  --color-e-qa1-fg: #6b4a05;
+  --color-e-qa2-bg: #fbdcc6;
+  --color-e-qa2-fg: #7a3a08;
+  --color-e-lista-bg: #d6e4f3;
+  --color-e-lista-fg: #17407a;
+  --color-e-prod-bg: #d5ebdd;
+  --color-e-prod-fg: #12563a;
+  --color-e-arch-bg: #eeeeee;
+  --color-e-arch-fg: #5f5f5f;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-fondo);
+  color: var(--color-texto);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-charcoal);
+  outline-offset: 2px;
+}
+
+/* Ventana de avisos (cargando / éxito / error) */
+/* Panel lateral del menú de hamburguesa (celular) */
+dialog.menu-movil {
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: 0;
+  padding: 0;
+  width: min(82vw, 18rem);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  background: var(--color-charcoal);
+  color: #fff;
+  overflow: hidden;
+}
+dialog.menu-movil[open] {
+  animation: deslizar 0.2s ease-out;
+}
+dialog.menu-movil::backdrop {
+  background: rgb(38 50 58 / 0.55);
+}
+@keyframes deslizar {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.menu-movil[open] {
+    animation: none;
+  }
+}
+
+/* Centrado explícito en pantalla (horizontal y vertical) */
+dialog.aviso {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  width: fit-content;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-texto);
+  overflow: visible;
+}
+.aviso-caja {
+  box-shadow: 0 12px 40px rgb(38 50 58 / 0.35);
+  animation: aparecer 0.18s ease-out;
+}
+.aviso-icono {
+  display: flex;
+  width: 64px;
+  height: 64px;
+  align-items: center;
+  justify-content: center;
+  border: 4px solid currentColor;
+  border-radius: 50%;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+  animation: aparecer 0.25s ease-out;
+}
+.aviso-spinner-grande {
+  width: 56px;
+  height: 56px;
+  border-width: 5px;
+}
+@keyframes aparecer {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+dialog.aviso::backdrop {
+  background: rgb(38 50 58 / 0.55);
+}
+.aviso-spinner {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border: 3px solid var(--color-gris-claro);
+  border-top-color: var(--color-charcoal);
+  border-radius: 50%;
+  animation: girar 0.8s linear infinite;
+}
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aviso-spinner {
+    animation-duration: 2.4s;
+  }
+  .aviso-caja,
+  .aviso-icono {
+    animation: none;
+  }
+}
+
+/* Piezas compartidas: un solo lugar para el aspecto de controles y paneles. */
+@layer components {
+  .panel {
+    background: var(--color-superficie);
+    border: 1px solid var(--color-borde);
+  }
+  .campo {
+    width: 100%;
+    background: var(--color-superficie);
+    border: 1px solid var(--color-slate);
+    border-radius: 2px;
+    padding: 0.5rem 0.75rem;
+  }
+  .campo:disabled {
+    opacity: 0.6;
+  }
+  .campo-chico {
+    background: var(--color-superficie);
+    border: 1px solid var(--color-slate);
+    border-radius: 2px;
+    padding: 0.25rem 0.5rem;
+    font-size: 12px;
+  }
+  .boton {
+    display: inline-block;
+    background: var(--color-charcoal);
+    color: #fff;
+    border: 1px solid var(--color-charcoal);
+    border-radius: 2px;
+    padding: 0.5rem 1rem;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .boton:hover {
+    background: var(--color-charcoal-oscuro);
+  }
+  .boton:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  /* Botón secundario: borde Charcoal, fondo blanco. Para acciones que no son la principal. */
+  .boton-secundario {
+    display: inline-block;
+    background: var(--color-superficie);
+    color: var(--color-charcoal);
+    border: 1px solid var(--color-charcoal);
+    border-radius: 2px;
+    padding: 0.5rem 1rem;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .boton-secundario:hover {
+    background: var(--color-fondo);
+  }
+  .boton-secundario:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  /* Botón de peligro: acciones destructivas. Borde rojo; se rellena al pasar el cursor. */
+  .boton-peligro {
+    display: inline-block;
+    background: var(--color-superficie);
+    color: var(--color-peligro);
+    border: 1px solid var(--color-peligro);
+    border-radius: 2px;
+    padding: 0.5rem 1rem;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .boton-peligro:hover {
+    background: var(--color-peligro);
+    color: #fff;
+  }
+  .boton-peligro:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  /* Tamaño compacto para botones dentro de tablas y barras (se combina con los demás). */
+  .boton-chico {
+    padding: 0.3rem 0.75rem;
+    font-size: 12px;
+  }
+  .etiqueta-campo {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--color-suave);
+    letter-spacing: 0.02em;
+  }
+  .titulo-pagina {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
 }
