@@ -34,7 +34,14 @@ export async function proxy(request: NextRequest) {
 
   const {
     data: { user },
+    error: errorSesion,
   } = await supabase.auth.getUser();
+
+  // Cookie de una sesión que ya no existe (p. ej. de antes de restaurar el proyecto): se borra
+  // para que no vuelva a fallar en cada petición.
+  if (errorSesion?.code === "refresh_token_not_found") {
+    await supabase.auth.signOut({ scope: "local" });
+  }
 
   const ruta = request.nextUrl.pathname;
   const esPublica = ruta.startsWith("/entrar") || ruta.startsWith("/auth");
