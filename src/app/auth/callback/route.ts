@@ -12,8 +12,18 @@ export async function GET(request: NextRequest) {
     if (!error) return NextResponse.redirect(`${origin}/`);
   }
 
-  // Microsoft avisa el motivo en la dirección. AADSTS65004 = la persona no dio (o no puede dar) permiso.
+  // El motivo llega en la dirección (lo manda Microsoft o Supabase).
+  //  - AADSTS65004/65001/90094: la persona no dio (o no puede dar) permiso.
+  //  - "user profile" / "email": Microsoft dejó entrar pero no entregó el perfil o el correo.
   const motivo = searchParams.get("error_description") ?? "";
-  const tipo = /AADSTS65004|AADSTS65001|AADSTS90094/.test(motivo) ? "permiso" : "enlace";
-  return NextResponse.redirect(`${origin}/entrar?error=${tipo}`);
+  const tipo = /AADSTS65004|AADSTS65001|AADSTS90094/.test(motivo)
+    ? "permiso"
+    : /user profile|email/i.test(motivo)
+      ? "perfil"
+      : "enlace";
+  const destino = new URL("/entrar", origin);
+  destino.searchParams.set("error", tipo);
+  // Texto corto del motivo, solo para mostrarlo (la página lo pinta como texto, nunca como HTML).
+  if (motivo) destino.searchParams.set("detalle", motivo.slice(0, 160));
+  return NextResponse.redirect(destino);
 }

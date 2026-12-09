@@ -11,19 +11,25 @@ export default function Entrar() {
 
   useEffect(() => {
     // Si la vuelta desde Microsoft falló, /auth/callback nos manda aquí con ?error=...
-    const motivo = new URLSearchParams(window.location.search).get("error");
+    const parametros = new URLSearchParams(window.location.search);
+    const motivo = parametros.get("error");
+    const detalle = (parametros.get("detalle") ?? "").replace(/\+/g, " ").slice(0, 160);
     if (motivo) {
       window.history.replaceState(null, "", "/entrar");
+      const mensajes: Record<string, string> = {
+        permiso:
+          "Microsoft pidió permiso para leer tu nombre y correo, y no se concedió. Inténtalo de nuevo y pulsa «Aceptar» en esa pantalla. Si no te deja, pide a un administrador de Microsoft que apruebe la aplicación.",
+        perfil:
+          "Microsoft te dejó entrar, pero no entregó tu perfil o tu correo. Avisa a un administrador de Microsoft: debe revisar los permisos de la aplicación (email, profile, User.Read) y que tu cuenta tenga un correo registrado.",
+      };
+      const base =
+        mensajes[motivo] ??
+        "No se pudo completar el inicio de sesión con Microsoft. Inténtalo de nuevo; si sigue igual, avisa a un administrador.";
       void ejecutar({
         cargando: "Revisando…",
         exito: "",
         fallo: "No se pudo iniciar sesión",
-        accion: async () => ({
-          error:
-            motivo === "permiso"
-              ? "Microsoft pidió permiso para leer tu nombre y correo, y no se concedió. Inténtalo de nuevo y pulsa «Aceptar» en esa pantalla. Si no te deja, pide a un administrador de Microsoft que apruebe la aplicación."
-              : "No se pudo completar el inicio de sesión con Microsoft. Inténtalo de nuevo; si sigue igual, avisa a un administrador.",
-        }),
+        accion: async () => ({ error: detalle ? `${base} (Detalle: ${detalle})` : base }),
       });
     }
 
