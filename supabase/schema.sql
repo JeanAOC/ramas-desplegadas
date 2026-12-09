@@ -198,3 +198,27 @@ grant execute on function public.rol_actual() to authenticated;
 grant usage on schema public to service_role;
 grant all on all tables in schema public to service_role;
 grant usage, select on all sequences in schema public to service_role;
+
+-- ───────────── Mi perfil: cada persona edita solo su propio nombre ─────────────
+-- Cualquiera puede actualizar SU fila de perfiles...
+create policy editar_mi_perfil on perfiles for update to authenticated
+  using (id = auth.uid()) with check (id = auth.uid());
+
+-- ...pero este disparador impide que quien no es administrador cambie su rol, su correo o su id:
+-- solo puede cambiar el nombre. (El correo viene de Microsoft y el rol lo da un administrador.)
+-- No actúa cuando no hay sesión (SQL Editor o scripts con la clave secreta), para no estorbar
+-- los cambios hechos a mano.
+create function public.proteger_perfil() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and public.rol_actual() is distinct from 'administrador' then
+    new.id := old.id;
+    new.email := old.email;
+    new.rol := old.rol;
+    new.creado_en := old.creado_en;
+  end if;
+  return new;
+end $$;
+
+create trigger perfiles_proteger before update on public.perfiles
+for each row execute function public.proteger_perfil();

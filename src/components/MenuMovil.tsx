@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { Navegacion } from "@/components/Navegacion";
 import { BotonSalir } from "@/components/BotonSalir";
+import type { EnlaceNav } from "@/components/iconos";
 
 // Menú de hamburguesa para celular: botón ☰ + panel lateral que se abre y se cierra.
 // Usa <dialog> nativo: bloquea lo de atrás, atrapa el foco y se cierra con Esc.
@@ -12,7 +14,7 @@ export function MenuMovil({
   email,
   rol,
 }: {
-  enlaces: { href: string; texto: string }[];
+  enlaces: EnlaceNav[];
   nombre: string;
   email: string;
   rol: string | undefined;
@@ -34,7 +36,7 @@ export function MenuMovil({
         aria-label="Abrir menú"
         aria-expanded={abierto}
         aria-controls="menu-movil"
-        className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center border border-borde text-charcoal hover:bg-fondo md:hidden"
+        className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center border border-white/30 text-white hover:bg-white/10 md:hidden"
       >
         <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
           <line x1="3" y1="6" x2="21" y2="6" />
@@ -81,7 +83,14 @@ export function MenuMovil({
             <p className="truncate text-[13px] font-bold">{nombre}</p>
             <p className="truncate text-xs text-white/70">{email}</p>
             <p className="mt-0.5 text-xs text-white/70">{rol}</p>
-            <div className="mt-3 [&_button]:!border-white/40 [&_button]:!bg-transparent [&_button]:!text-white [&_button:hover]:!bg-white/10">
+            <div className="mt-3 flex flex-wrap items-center gap-2 [&_button]:!border-white/40 [&_button]:!bg-transparent [&_button]:!text-white [&_button:hover]:!bg-white/10">
+              <Link
+                href="/perfil"
+                onClick={cerrar}
+                className="border border-white/40 px-3 py-[0.3rem] text-xs font-bold text-white hover:bg-white/10"
+              >
+                Mi perfil
+              </Link>
               <BotonSalir />
             </div>
           </div>

@@ -30,6 +30,18 @@ export function TablaPorDocumentar({
   const [motivo, setMotivo] = useState("");
   const { ejecutar } = useAvisos();
 
+  // El diseño depende del ANCHO REAL de la tabla (container queries), no del de la pantalla:
+  // así cambia solo cuando se contrae o se expande el menú lateral.
+  //   < @3xl : tarjetas apiladas (celular)
+  //   ≥ @3xl : columnas Rama (con su proyecto) · Último commit (con autor y fecha) · botón
+  //   ≥ @6xl : tabla completa, con Proyecto, Autor y Fecha en columnas propias
+  // La última columna tiene ancho fijo para que encabezado y filas queden alineados.
+  const columnas = editor
+    ? "@3xl:grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1.4fr)_9.5rem] @6xl:grid-cols-[1.75rem_minmax(0,1.5fr)_minmax(0,0.85fr)_minmax(0,1.6fr)_minmax(0,0.65fr)_6.5rem_9.5rem]"
+    : "@3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] @6xl:grid-cols-[minmax(0,1.5fr)_minmax(0,0.85fr)_minmax(0,1.6fr)_minmax(0,0.65fr)_6.5rem]";
+  // En celular el contenido se sangra para alinearlo con el nombre de la rama (a la derecha de la casilla).
+  const sangria = editor ? "col-start-2 @3xl:col-start-auto" : "";
+
   const clavesPagina = filas.map((f) => f.clave);
   const paginaCompleta = clavesPagina.length > 0 && clavesPagina.every((c) => elegidas.has(c));
 
@@ -70,6 +82,11 @@ export function TablaPorDocumentar({
         <div className="panel mt-4 border-l-4 border-l-slate p-4">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
             <strong>{elegidas.size} seleccionadas</strong>
+            {filas.length > 0 && (
+              <button type="button" onClick={alternarPagina} className="boton-secundario boton-chico">
+                {paginaCompleta ? "Quitar esta página" : "Seleccionar esta página"}
+              </button>
+            )}
             {todas.length > clavesPagina.length && (
               <button
                 type="button"
@@ -133,83 +150,97 @@ export function TablaPorDocumentar({
           No hay ramas con esos filtros.
         </p>
       ) : (
-        <div className="panel mt-4 overflow-x-auto">
-          <table className="w-full min-w-[960px] text-left">
-            <thead className="bg-charcoal text-xs uppercase tracking-wide text-white">
-              <tr>
+        // Sin ancho fijo: nunca hace falta deslizar a los lados (ver "columnas" arriba).
+        <div className="@container mt-4">
+        <div className="panel">
+          <div
+            className={`hidden items-center gap-x-4 bg-charcoal px-3 py-2.5 text-xs font-bold uppercase tracking-wide text-white @3xl:grid ${columnas}`}
+          >
+            {editor && (
+              <input
+                type="checkbox"
+                aria-label="Seleccionar esta página"
+                checked={paginaCompleta}
+                onChange={alternarPagina}
+              />
+            )}
+            <span>Rama</span>
+            <span className="hidden @6xl:block">Proyecto</span>
+            <span>Último commit</span>
+            <span className="hidden @6xl:block">Autor</span>
+            <span className="hidden @6xl:block">Fecha</span>
+            {editor && <span aria-hidden="true" />}
+          </div>
+
+          <ul>
+            {filas.map((f) => (
+              <li
+                key={f.clave}
+                className={`grid items-start gap-x-4 gap-y-2 border-b border-borde-suave px-3 py-3 last:border-0 hover:bg-fondo/60 ${
+                  editor ? "grid-cols-[1.75rem_minmax(0,1fr)]" : "grid-cols-1"
+                } ${columnas} ${elegidas.has(f.clave) ? "bg-fondo" : ""}`}
+              >
                 {editor && (
-                  <th className="w-10 px-3 py-2.5">
-                    <input
-                      type="checkbox"
-                      aria-label="Seleccionar esta página"
-                      checked={paginaCompleta}
-                      onChange={alternarPagina}
-                    />
-                  </th>
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    aria-label={`Seleccionar ${f.nombre}`}
+                    checked={elegidas.has(f.clave)}
+                    onChange={() => alternar(f.clave)}
+                  />
                 )}
-                <th className="px-3 py-2.5 font-bold">Rama</th>
-                <th className="px-3 py-2.5 font-bold">Proyecto</th>
-                <th className="px-3 py-2.5 font-bold">Último commit</th>
-                <th className="px-3 py-2.5 font-bold">Autor</th>
-                <th className="px-3 py-2.5 font-bold">Fecha</th>
-                <th className="px-3 py-2.5 font-bold"><span className="sr-only">Acción</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {filas.map((f) => (
-                <tr
-                  key={f.clave}
-                  className={`border-b border-borde-suave last:border-0 hover:bg-fondo/60 ${
-                    elegidas.has(f.clave) ? "bg-fondo" : ""
-                  }`}
-                >
-                  {editor && (
-                    <td className="px-3 py-2">
-                      <input
-                        type="checkbox"
-                        aria-label={`Seleccionar ${f.nombre}`}
-                        checked={elegidas.has(f.clave)}
-                        onChange={() => alternar(f.clave)}
-                      />
-                    </td>
-                  )}
-                  <td className="px-3 py-2 font-mono text-[13px] font-bold">{f.nombre}</td>
-                  <td className="px-3 py-2 text-suave">{f.proyecto}</td>
-                  <td className="max-w-sm px-3 py-2">
-                    {f.commitTitulo ? (
-                      f.commitUrl ? (
-                        <a
-                          href={f.commitUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title={f.commitTitulo}
-                          className="line-clamp-2 underline-offset-2 hover:underline"
-                        >
-                          {f.commitTitulo}
-                        </a>
-                      ) : (
-                        <span title={f.commitTitulo} className="line-clamp-2">{f.commitTitulo}</span>
-                      )
-                    ) : (
-                      <span className="text-suave">—</span>
-                    )}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-suave">{f.commitAutor ?? "—"}</td>
-                  <td className="whitespace-nowrap px-3 py-2 tabular-nums text-suave">{f.fecha ?? "—"}</td>
-                  <td className="px-3 py-2 text-right">
-                    {editor && (
-                      <Link
-                        href={`/ramas/nueva?proyecto=${f.proyectoId}&nombre=${encodeURIComponent(f.nombre)}`}
-                        className="boton-secundario boton-chico whitespace-nowrap"
+
+                <div className="min-w-0">
+                  <p className="break-all font-mono text-[13px] font-bold">{f.nombre}</p>
+                  <p className="text-xs text-suave @6xl:hidden">{f.proyecto}</p>
+                </div>
+
+                <p className="hidden min-w-0 truncate text-suave @6xl:block" title={f.proyecto}>
+                  {f.proyecto}
+                </p>
+
+                <div className={`min-w-0 ${sangria}`}>
+                  {f.commitTitulo ? (
+                    f.commitUrl ? (
+                      <a
+                        href={f.commitUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={f.commitTitulo}
+                        className="line-clamp-2 underline-offset-2 hover:underline"
                       >
-                        Escribir el motivo
-                      </Link>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                        {f.commitTitulo}
+                      </a>
+                    ) : (
+                      <span title={f.commitTitulo} className="line-clamp-2">
+                        {f.commitTitulo}
+                      </span>
+                    )
+                  ) : (
+                    <span className="text-suave">Sin mensaje de commit</span>
+                  )}
+                  <p className="mt-0.5 text-xs text-suave @6xl:hidden">
+                    {f.commitAutor ?? "Autor desconocido"} · <span className="tabular-nums">{f.fecha ?? "sin fecha"}</span>
+                  </p>
+                </div>
+
+                <p className="hidden min-w-0 truncate text-suave @6xl:block" title={f.commitAutor ?? undefined}>
+                  {f.commitAutor ?? "—"}
+                </p>
+                <p className="hidden tabular-nums text-suave @6xl:block">{f.fecha ?? "—"}</p>
+
+                {editor && (
+                  <Link
+                    href={`/ramas/nueva?proyecto=${f.proyectoId}&nombre=${encodeURIComponent(f.nombre)}`}
+                    className={`boton-secundario boton-chico justify-self-start whitespace-nowrap @3xl:justify-self-end ${sangria}`}
+                  >
+                    Escribir el motivo
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
         </div>
       )}
     </div>

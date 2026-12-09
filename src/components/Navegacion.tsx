@@ -2,13 +2,17 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Icono, type EnlaceNav } from "@/components/iconos";
 
 // Menú vertical: se usa en la barra lateral (escritorio) y dentro del panel del celular.
+// Compacto = solo íconos (con el nombre como ayuda al pasar el cursor).
 export function Navegacion({
   enlaces,
+  compacto = false,
   alNavegar,
 }: {
-  enlaces: { href: string; texto: string }[];
+  enlaces: EnlaceNav[];
+  compacto?: boolean;
   /** Se llama al elegir una opción (el panel del celular lo usa para cerrarse). */
   alNavegar?: () => void;
 }) {
@@ -27,14 +31,19 @@ export function Navegacion({
             key={e.href}
             href={e.href}
             onClick={alNavegar}
+            title={compacto ? e.texto : undefined}
+            aria-label={compacto ? e.texto : undefined}
             aria-current={activo ? "page" : undefined}
-            className={`border-l-4 px-5 py-3 text-[14px] md:py-2.5 md:text-[13px] ${
+            className={`flex items-center gap-3 border-l-4 py-3 text-[14px] md:py-2.5 md:text-[13px] ${
+              compacto ? "justify-center px-0" : "px-5"
+            } ${
               activo
                 ? "border-white bg-white/10 font-bold text-white"
                 : "border-transparent text-white/80 hover:bg-white/5 hover:text-white"
             }`}
           >
-            {e.texto}
+            <Icono nombre={e.icono} />
+            {!compacto && <span className="truncate">{e.texto}</span>}
           </Link>
         );
       })}
