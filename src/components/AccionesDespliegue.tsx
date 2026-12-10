@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   cambiarFechaDespliegue,
   cancelarDespliegue,
@@ -8,6 +8,7 @@ import {
   quitarDeDespliegue,
 } from "@/app/(app)/despliegues/acciones";
 import { useAvisos } from "@/components/Avisos";
+import { fechaLarga } from "@/lib/fechas";
 
 type Props = {
   despliegueId: string;
@@ -17,80 +18,115 @@ type Props = {
 };
 
 export function AccionesDespliegue({ despliegueId, fecha, texto, puedePlanificar }: Props) {
-  const { ejecutar } = useAvisos();
-  const [editando, setEditando] = useState(false);
+  const { ejecutar, confirmar } = useAvisos();
+  const [copiado, setCopiado] = useState(false);
+  const [cambiando, setCambiando] = useState(false);
   const [nueva, setNueva] = useState(fecha);
+  const dialogo = useRef<HTMLDialogElement>(null);
   const hoy = new Date().toISOString().slice(0, 10);
 
+  // Abre o cierra el <dialog> nativo del cambio de fecha.
+  useEffect(() => {
+    const d = dialogo.current;
+    if (!d) return;
+    if (cambiando && !d.open) d.showModal();
+    if (!cambiando && d.open) d.close();
+  }, [cambiando]);
+
+  // El "Copiado" del botón se quita solo a los 2 segundos.
+  useEffect(() => {
+    if (!copiado) return;
+    const t = setTimeout(() => setCopiado(false), 2000);
+    return () => clearTimeout(t);
+  }, [copiado]);
+
   async function copiar() {
-    await ejecutar({
-      cargando: "Copiando…",
-      exito: "Lista copiada",
-      fallo: "No se pudo copiar",
-      accion: async () => {
-        try {
-          await navigator.clipboard.writeText(texto);
-          return { error: null, mensaje: "Ya puedes pegarla en el chat del equipo." };
-        } catch {
-          return { error: "Tu navegador no permitió copiar. Selecciona el texto y cópialo a mano." };
-        }
-      },
-    });
+    try {
+      await navigator.clipboard.writeText(texto);
+      setCopiado(true);
+    } catch {
+      // Solo si el navegador no deja copiar se muestra un aviso.
+      await ejecutar({
+        cargando: "Copiando…",
+        exito: "",
+        fallo: "No se pudo copiar",
+        accion: async () => ({
+          error: "Tu navegador no permitió copiar. Selecciona el texto y cópialo a mano.",
+        }),
+      });
+    }
   }
 
   async function guardarFecha() {
+    setCambiando(false);
     const ok = await ejecutar({
       cargando: "Guardando la fecha…",
       exito: "Fecha actualizada",
       fallo: "No se pudo cambiar la fecha",
       accion: () => cambiarFechaDespliegue(despliegueId, nueva),
     });
-    if (ok) setEditando(false);
+    if (!ok) setCambiando(true);
   }
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <button
-        type="button"
-        onClick={copiar}
-        className="boton-secundario boton-chico"
-      >
-        Copiar como texto
+      <button type="button" onClick={copiar} className="boton-secundario boton-chico" aria-live="polite">
+        {copiado ? "✓ Copiado" : "Copiar como texto"}
       </button>
 
-      {puedePlanificar && !editando && (
+      {puedePlanificar && (
         <>
           <button
             type="button"
-            onClick={() => setEditando(true)}
+            onClick={() => {
+              setNueva(fecha);
+              setCambiando(true);
+            }}
             className="boton-secundario boton-chico"
           >
             Cambiar fecha
           </button>
           <button
             type="button"
-            onClick={() =>
-              ejecutar({
+            onClick={async () => {
+              const seguro = await confirmar({
+                titulo: "¿Marcar como desplegado?",
+                mensaje:
+                  `Confirmas que el despliegue del ${fechaLarga(fecha)} ya salió a producción. ` +
+                  "Las ramas incluidas pasarán a «En producción» y quedará registrado en su historial.",
+                textoConfirmar: "Sí, marcar como desplegado",
+              });
+              if (!seguro) return;
+              await ejecutar({
                 cargando: "Marcando como desplegado…",
                 exito: "Despliegue confirmado",
                 fallo: "No se pudo confirmar",
                 accion: () => marcarDesplegado(despliegueId),
-              })
-            }
+              });
+            }}
             className="boton px-3 py-1.5 text-xs"
           >
             Marcar como desplegado
           </button>
           <button
             type="button"
-            onClick={() =>
-              ejecutar({
+            onClick={async () => {
+              const seguro = await confirmar({
+                titulo: "¿Cancelar el despliegue?",
+                mensaje:
+                  `Se cancela el despliegue del ${fechaLarga(fecha)}. Sus ramas siguen en «Lista para producción» ` +
+                  "y quedan sin fecha, para que puedas asignarles otra.",
+                textoConfirmar: "Sí, cancelar despliegue",
+                peligro: true,
+              });
+              if (!seguro) return;
+              await ejecutar({
                 cargando: "Cancelando…",
                 exito: "Despliegue cancelado",
                 fallo: "No se pudo cancelar",
                 accion: () => cancelarDespliegue(despliegueId),
-              })
-            }
+              });
+            }}
             className="boton-peligro boton-chico"
           >
             Cancelar despliegue
@@ -98,31 +134,55 @@ export function AccionesDespliegue({ despliegueId, fecha, texto, puedePlanificar
         </>
       )}
 
-      {puedePlanificar && editando && (
-        <>
-          <label htmlFor={`f-${despliegueId}`} className="sr-only">Nueva fecha</label>
-          <input
-            id={`f-${despliegueId}`}
-            type="date"
-            min={hoy}
-            value={nueva}
-            onChange={(e) => setNueva(e.target.value)}
-            className="campo-chico py-1.5"
-          />
-          <button type="button" disabled={!nueva} onClick={guardarFecha} className="boton px-3 py-1.5 text-xs">
-            Guardar
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setEditando(false);
-              setNueva(fecha);
-            }}
-            className="boton-secundario boton-chico"
-          >
-            Cancelar
-          </button>
-        </>
+      {puedePlanificar && (
+        <dialog
+          ref={dialogo}
+          aria-labelledby={`cf-titulo-${despliegueId}`}
+          className="aviso"
+          onClose={() => setCambiando(false)} // Esc = cancelar
+        >
+          {cambiando && (
+            <form
+              method="dialog"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (nueva) void guardarFecha();
+              }}
+              className="aviso-caja panel flex w-[min(92vw,24rem)] flex-col items-center border-t-4 border-t-slate px-6 pb-6 pt-7 text-center"
+            >
+              <span aria-hidden="true" className="aviso-icono border-slate text-charcoal">
+                ?
+              </span>
+              <h2 id={`cf-titulo-${despliegueId}`} className="mt-4 text-xl font-bold">
+                Cambiar la fecha
+              </h2>
+              <p className="mt-2 text-sm text-suave">Elige la nueva fecha de este despliegue.</p>
+
+              <label htmlFor={`cf-${despliegueId}`} className="etiqueta-campo mt-5 self-stretch text-left">
+                Nueva fecha
+              </label>
+              <input
+                id={`cf-${despliegueId}`}
+                type="date"
+                min={hoy}
+                required
+                autoFocus
+                value={nueva}
+                onChange={(e) => setNueva(e.target.value)}
+                className="campo mt-1"
+              />
+
+              <div className="mt-6 flex flex-wrap justify-center gap-3">
+                <button type="submit" disabled={!nueva || nueva === fecha} className="boton px-6 py-2.5">
+                  Guardar fecha
+                </button>
+                <button type="button" onClick={() => setCambiando(false)} className="boton-secundario px-6 py-2.5">
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          )}
+        </dialog>
       )}
     </div>
   );

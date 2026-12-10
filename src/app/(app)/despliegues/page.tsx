@@ -34,7 +34,7 @@ function comoTexto(d: Despliegue) {
   });
   const bloques = [...porProyecto.entries()].map(
     ([p, ramas]) =>
-      `${p}\n` + ramas.map((r) => `- ${r.nombre}${r.motivo?.trim() ? `: ${r.motivo.trim()}` : ""}`).join("\n"),
+      `${p}\n` + ramas.map((r) => `- ${r.nombre}`).join("\n"),
   );
   return `Despliegue a producción · ${fechaLarga(d.fecha)}\n\n${bloques.join("\n\n")}`;
 }
@@ -98,22 +98,14 @@ export default async function Despliegues() {
         </p>
       </header>
 
-      <section aria-labelledby="sin-fecha" className="mt-6">
-        <h2 id="sin-fecha" className="mb-2 text-sm font-bold">
-          Listas para producción, sin fecha{" "}
-          <span className="font-normal text-suave">· {sinFecha.length}</span>
-        </h2>
-        <PlanificadorDespliegue ramas={sinFecha} puedePlanificar={admin} />
-      </section>
-
-      <section aria-labelledby="proximos" className="mt-10">
+      <section aria-labelledby="proximos" className="mt-6">
         <h2 id="proximos" className="mb-2 text-sm font-bold">
           Próximos despliegues <span className="font-normal text-suave">· {planificados.length}</span>
         </h2>
 
         {planificados.length === 0 ? (
           <p className="border border-dashed border-slate p-6 text-suave">
-            Todavía no hay despliegues con fecha. Asigna una fecha a las ramas de arriba.
+            Todavía no hay despliegues con fecha. Asigna una fecha a las ramas de abajo.
           </p>
         ) : (
           <div className="space-y-4">
@@ -123,7 +115,7 @@ export default async function Despliegues() {
                 <article key={d.id} className="panel border-l-4 border-l-charcoal">
                   <header className="flex flex-wrap items-start justify-between gap-3 border-b border-borde-suave px-4 py-3">
                     <div>
-                      <h3 className="text-base font-bold capitalize">{fechaLarga(d.fecha)}</h3>
+                      <h3 className="text-base font-bold first-letter:uppercase">{fechaLarga(d.fecha)}</h3>
                       <p className="text-xs text-suave">
                         {cuando(d.fecha)} · {ramas.length} {ramas.length === 1 ? "rama" : "ramas"}
                       </p>
@@ -152,6 +144,14 @@ export default async function Despliegues() {
             })}
           </div>
         )}
+      </section>
+
+      <section aria-labelledby="sin-fecha" className="mt-10">
+        <h2 id="sin-fecha" className="mb-2 text-sm font-bold">
+          Listas para producción, sin fecha{" "}
+          <span className="font-normal text-suave">· {sinFecha.length}</span>
+        </h2>
+        <PlanificadorDespliegue ramas={sinFecha} puedePlanificar={admin} />
       </section>
     </div>
   );
