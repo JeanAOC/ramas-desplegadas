@@ -2,6 +2,7 @@
 
 import { editarRama, quitarRama } from "@/app/(app)/ramas/acciones";
 import { useAvisos } from "@/components/Avisos";
+import { CamposCaso } from "@/components/CamposCaso";
 
 export type Encargable = { valor: string; nombre: string; marcado: boolean };
 
@@ -10,6 +11,8 @@ export function FormularioEditarRama({
   nombre,
   proyecto,
   motivo,
+  numeroCaso,
+  tienePlan,
   encargables,
   puedeQuitar,
 }: {
@@ -17,6 +20,8 @@ export function FormularioEditarRama({
   nombre: string;
   proyecto: string;
   motivo: string;
+  numeroCaso: string;
+  tienePlan: boolean;
   encargables: Encargable[];
   puedeQuitar: boolean;
 }) {
@@ -78,6 +83,11 @@ export function FormularioEditarRama({
         <p className="mt-1 text-xs text-suave">
           Puedes dejarlo vacío para quitar el motivo. La rama quedará como «Falta el motivo».
         </p>
+      </div>
+
+      <div className="border-t border-borde-suave pt-5">
+        <p className="etiqueta-campo mb-2">Caso y plan de trabajo (opcional)</p>
+        <CamposCaso numeroCaso={numeroCaso} tienePlan={tienePlan} />
       </div>
 
       <fieldset>

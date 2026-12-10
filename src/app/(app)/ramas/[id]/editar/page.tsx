@@ -12,7 +12,9 @@ export default async function EditarRama({ params }: { params: Promise<{ id: str
   const [{ data: rama }, { data: personas }] = await Promise.all([
     supabase
       .from("ramas")
-      .select("id, nombre, motivo, proyecto:proyectos(nombre), encargados:ramas_encargados(perfil_id, nombre)")
+      .select(
+        "id, nombre, motivo, numero_caso, tiene_plan, proyecto:proyectos(nombre), encargados:ramas_encargados(perfil_id, nombre)",
+      )
       .eq("id", id)
       .maybeSingle(),
     supabase.from("perfiles").select("id, nombre").order("nombre"),
@@ -23,6 +25,8 @@ export default async function EditarRama({ params }: { params: Promise<{ id: str
     id: string;
     nombre: string;
     motivo: string | null;
+    numero_caso: string | null;
+    tiene_plan: boolean;
     proyecto: { nombre: string } | null;
     encargados: { perfil_id: string | null; nombre: string }[];
   };
@@ -55,6 +59,8 @@ export default async function EditarRama({ params }: { params: Promise<{ id: str
         nombre={r.nombre}
         proyecto={r.proyecto?.nombre ?? ""}
         motivo={r.motivo ?? ""}
+        numeroCaso={r.numero_caso ?? ""}
+        tienePlan={r.tiene_plan}
         encargables={encargables}
         puedeQuitar={esAdmin(perfil)}
       />

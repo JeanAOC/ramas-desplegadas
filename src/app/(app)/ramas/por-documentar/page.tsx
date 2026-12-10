@@ -1,5 +1,6 @@
 import { crearClienteServidor } from "@/lib/supabase/servidor";
-import { perfilActual, puedeEditar } from "@/lib/sesion";
+import { perfilActual, puedeEditar, esAdmin } from "@/lib/sesion";
+import { BotonYaEnProduccion } from "@/components/BotonYaEnProduccion";
 import {
   TIPOS_RAMA,
   esRamaDeTrabajo,
@@ -124,12 +125,15 @@ export default async function PorDocumentar({ searchParams }: { searchParams: Pr
 
   return (
     <div>
-      <header className="border-b-2 border-charcoal pb-4">
-        <h1 className="titulo-pagina">Por documentar</h1>
-        <p className="text-sm text-suave">
-          {todasSinFiltrar.length} ramas de GitLab sin registrar: {cuentaTipo("trabajo")} de trabajo,{" "}
-          {cuentaTipo("despliegue")} de despliegue o respaldo y {cuentaTipo("base")} base.
-        </p>
+      <header className="flex flex-wrap items-end justify-between gap-3 border-b-2 border-charcoal pb-4">
+        <div>
+          <h1 className="titulo-pagina">Por documentar</h1>
+          <p className="text-sm text-suave">
+            {todasSinFiltrar.length} ramas de GitLab sin registrar: {cuentaTipo("trabajo")} de trabajo,{" "}
+            {cuentaTipo("despliegue")} de despliegue o respaldo y {cuentaTipo("base")} base.
+          </p>
+        </div>
+        {esAdmin(perfil) && <BotonYaEnProduccion />}
       </header>
 
       <FormularioFiltro

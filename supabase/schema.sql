@@ -222,3 +222,10 @@ end $$;
 
 create trigger perfiles_proteger before update on public.perfiles
 for each row execute function public.proteger_perfil();
+
+-- ───────────── Casos (tickets) y planes de trabajo ─────────────
+-- Cada rama puede ligarse al número de caso del ticket que la originó (p. ej. de JudIT)
+-- y marcar si ya tiene un plan de trabajo elaborado. Es seguro volver a ejecutarlo.
+alter table public.ramas add column if not exists numero_caso text;
+alter table public.ramas add column if not exists tiene_plan boolean not null default false;
+create index if not exists ramas_numero_caso_idx on public.ramas (numero_caso);

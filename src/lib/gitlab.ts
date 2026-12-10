@@ -83,6 +83,42 @@ export async function estaMergeada(gitlabPath: string, rama: string): Promise<bo
   return (datos.commits?.length ?? 1) === 0;
 }
 
+export type ConsultaRama =
+  | { estado: "existe"; rama: RamaGitlab }
+  | { estado: "no_existe" }
+  | { estado: "error" };
+
+/** Consulta UNA rama de un proyecto: sirve para mostrar su último commit y para comprobar que existe. */
+export async function consultarRama(gitlabPath: string, nombre: string): Promise<ConsultaRama> {
+  try {
+    const r = await pedir(
+      `/projects/${idProyecto(gitlabPath)}/repository/branches/${encodeURIComponent(nombre)}`,
+    );
+    if (r.status === 404) return { estado: "no_existe" };
+    if (!r.ok) return { estado: "error" };
+    const b = (await r.json()) as {
+      name: string;
+      protected: boolean;
+      default: boolean;
+      commit?: { committed_date?: string; title?: string; author_name?: string; web_url?: string };
+    };
+    return {
+      estado: "existe",
+      rama: {
+        nombre: b.name,
+        protegida: b.protected,
+        porDefecto: b.default,
+        fecha: b.commit?.committed_date?.slice(0, 10) ?? null,
+        commitTitulo: b.commit?.title ?? null,
+        commitAutor: b.commit?.author_name ?? null,
+        commitUrl: b.commit?.web_url ?? null,
+      },
+    };
+  } catch {
+    return { estado: "error" };
+  }
+}
+
 export type TipoRama = "trabajo" | "despliegue" | "base";
 
 export const TIPOS_RAMA: { valor: TipoRama; etiqueta: string }[] = [

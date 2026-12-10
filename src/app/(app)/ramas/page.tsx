@@ -3,8 +3,11 @@ import { crearClienteServidor } from "@/lib/supabase/servidor";
 import { perfilActual, puedeEditar, esAdmin } from "@/lib/sesion";
 import { ESTADOS, type RamaFila } from "@/lib/tipos";
 import { InsigniaEstado } from "@/components/InsigniaEstado";
+import { InsigniaCaso } from "@/components/InsigniaCaso";
 import { SelectorEstado } from "@/components/SelectorEstado";
 import { FormularioFiltro } from "@/components/FormularioFiltro";
+import { BotonRamasAntiguas } from "@/components/BotonRamasAntiguas";
+import { BotonRamasBorradas } from "@/components/BotonRamasBorradas";
 import { EnlaceCarga } from "@/components/EnlaceCarga";
 import { Paginacion } from "@/components/Paginacion";
 import { SelectorPorPagina } from "@/components/SelectorPorPagina";
@@ -14,6 +17,7 @@ type Filtros = {
   proyecto?: string;
   estado?: string;
   motivo?: string;
+  plan?: string;
   desde?: string;
   hasta?: string;
   pagina?: string;
@@ -41,7 +45,7 @@ export default async function Ramas({ searchParams }: { searchParams: Promise<Fi
   let consulta = supabase
     .from("ramas")
     .select(
-      "id, nombre, motivo, solicitante, fecha_creacion, url, estado, origen, existe_en_gitlab, mergeada_a_produccion, proyecto:proyectos(id, nombre), encargados:ramas_encargados(nombre)",
+      "id, nombre, motivo, solicitante, fecha_creacion, url, estado, origen, existe_en_gitlab, mergeada_a_produccion, numero_caso, tiene_plan, proyecto:proyectos(id, nombre), encargados:ramas_encargados(nombre)",
       { count: "exact" },
     )
     .order("fecha_creacion", { ascending: false, nullsFirst: false })
@@ -54,10 +58,12 @@ export default async function Ramas({ searchParams }: { searchParams: Promise<Fi
   if (desde) consulta = consulta.gte("fecha_creacion", desde);
   if (hasta) consulta = consulta.lte("fecha_creacion", hasta);
   if (f.motivo === "falta") consulta = consulta.or("motivo.is.null,motivo.eq.").neq("estado", "archivada");
+  if (f.plan === "con") consulta = consulta.eq("tiene_plan", true);
+  if (f.plan === "sin") consulta = consulta.eq("tiene_plan", false);
   if (f.q) {
     // se quitan comas y paréntesis para no romper el filtro de PostgREST
     const q = f.q.replace(/[,()%]/g, " ").trim();
-    if (q) consulta = consulta.or(`nombre.ilike.%${q}%,motivo.ilike.%${q}%`);
+    if (q) consulta = consulta.or(`nombre.ilike.%${q}%,motivo.ilike.%${q}%,numero_caso.ilike.%${q}%`);
   }
 
   let resultado = await consulta.range((paginaPedida - 1) * porPagina, paginaPedida * porPagina - 1);
@@ -79,12 +85,21 @@ export default async function Ramas({ searchParams }: { searchParams: Promise<Fi
     if (f.proyecto) p.set("proyecto", f.proyecto);
     if (f.estado) p.set("estado", f.estado);
     if (f.motivo) p.set("motivo", f.motivo);
+    if (f.plan) p.set("plan", f.plan);
     if (desde) p.set("desde", desde);
     if (hasta) p.set("hasta", hasta);
     p.set("por", String(por));
     p.set("pagina", String(n));
     return `/ramas?${p.toString()}`;
   };
+
+  // El diseño depende del ANCHO REAL de la lista (container queries), igual que en «Por documentar»:
+  //   < @3xl : tarjetas apiladas (celular)
+  //   ≥ @3xl : Rama · Motivo (con encargados y fecha debajo) · Estado · Editar
+  //   ≥ @6xl : tabla completa, con Encargados y Creada en columnas propias
+  const columnas = editor
+    ? "@3xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.5fr)_12rem_5.5rem] @6xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)_minmax(0,0.8fr)_6.5rem_12rem_5.5rem]"
+    : "@3xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.5fr)_12rem] @6xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)_minmax(0,0.8fr)_6.5rem_12rem]";
 
   return (
     <div>
@@ -94,16 +109,20 @@ export default async function Ramas({ searchParams }: { searchParams: Promise<Fi
           <p className="text-sm text-suave">{total} resultados</p>
         </div>
         {editor && (
-          <Link href="/ramas/nueva" className="boton">
-            Registrar rama
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            {esAdmin(perfil) && <BotonRamasAntiguas />}
+            {esAdmin(perfil) && <BotonRamasBorradas />}
+            <Link href="/ramas/nueva" className="boton">
+              Registrar rama
+            </Link>
+          </div>
         )}
       </header>
 
-      <FormularioFiltro className="panel mt-5 flex flex-wrap items-end gap-3 p-3">
+      <FormularioFiltro className="panel mt-5 grid grid-cols-2 items-end gap-3 p-3 sm:flex sm:flex-wrap">
         <input type="hidden" name="por" value={porPagina} />
-        <div className="min-w-[200px] flex-1">
-          <label htmlFor="q" className="etiqueta-campo">Buscar por nombre o motivo</label>
+        <div className="col-span-2 sm:min-w-[200px] sm:flex-1">
+          <label htmlFor="q" className="etiqueta-campo">Buscar por nombre, motivo o caso</label>
           <input id="q" name="q" defaultValue={f.q} className="campo mt-1" />
         </div>
         <div>
@@ -125,6 +144,14 @@ export default async function Ramas({ searchParams }: { searchParams: Promise<Fi
           </select>
         </div>
         <div>
+          <label htmlFor="plan" className="etiqueta-campo">Plan de trabajo</label>
+          <select id="plan" name="plan" defaultValue={f.plan ?? ""} className="campo mt-1">
+            <option value="">Todos</option>
+            <option value="con">Con plan</option>
+            <option value="sin">Sin plan</option>
+          </select>
+        </div>
+        <div>
           <label htmlFor="desde" className="etiqueta-campo">Creada desde</label>
           <input id="desde" name="desde" type="date" defaultValue={desde} max={hasta || undefined} className="campo mt-1" />
         </div>
@@ -132,7 +159,7 @@ export default async function Ramas({ searchParams }: { searchParams: Promise<Fi
           <label htmlFor="hasta" className="etiqueta-campo">Hasta</label>
           <input id="hasta" name="hasta" type="date" defaultValue={hasta} min={desde || undefined} className="campo mt-1" />
         </div>
-        <label className="flex items-center gap-2 pb-2 text-sm">
+        <label className="col-span-2 flex items-center gap-2 pb-2 text-sm sm:col-auto">
           <input type="checkbox" name="motivo" value="falta" defaultChecked={f.motivo === "falta"} />
           Solo sin motivo
         </label>
@@ -151,82 +178,94 @@ export default async function Ramas({ searchParams }: { searchParams: Promise<Fi
           No hay ramas con esos filtros.
         </p>
       ) : (
-        <div className="panel mt-4 overflow-x-auto">
-          <table className="w-full min-w-[900px] text-left">
-            <thead className="bg-charcoal text-xs uppercase tracking-wide text-white">
-              <tr>
-                <th className="px-3 py-2.5 font-bold">Rama</th>
-                <th className="px-3 py-2.5 font-bold">Motivo</th>
-                <th className="px-3 py-2.5 font-bold">Encargados</th>
-                <th className="px-3 py-2.5 font-bold">Creada</th>
-                <th className="px-3 py-2.5 font-bold">Estado</th>
-                {editor && <th className="px-3 py-2.5 font-bold"><span className="sr-only">Acciones</span></th>}
-              </tr>
-            </thead>
-            <tbody>
-              {ramas.map((r) => (
-                <tr key={r.id} className="border-b border-borde-suave align-top last:border-0 hover:bg-fondo/60">
-                  <td className="px-3 py-3">
-                    {r.url ? (
-                      <a
-                        href={r.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="font-mono text-[13px] font-bold text-charcoal underline-offset-2 hover:underline"
-                      >
-                        {r.nombre}
-                      </a>
-                    ) : (
-                      <span className="font-mono text-[13px] font-bold">{r.nombre}</span>
-                    )}
-                    <p className="text-xs text-suave">{r.proyecto?.nombre}</p>
-                  </td>
-                  <td className="max-w-md px-3 py-3">
-                    {r.motivo?.trim() ? (
-                      r.motivo
-                    ) : r.estado === "archivada" ? (
-                      <span className="text-suave">—</span>
-                    ) : (
-                      <span className="bg-e-qa1-bg px-2 py-0.5 text-xs font-bold text-e-qa1-fg">
-                        Falta el motivo
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-3 py-3 text-suave">{r.encargados.map((e) => e.nombre).join(", ") || "—"}</td>
-                  <td className="whitespace-nowrap px-3 py-3 tabular-nums text-suave">{r.fecha_creacion ?? "—"}</td>
-                  <td className="px-3 py-3">
-                    {editor ? (
-                      <SelectorEstado
-                        ramaId={r.id}
-                        nombre={r.nombre}
-                        estado={r.estado}
-                        puedePlanificar={esAdmin(perfil)}
-                      />
-                    ) : (
-                      <InsigniaEstado estado={r.estado} />
-                    )}
-                    {r.mergeada_a_produccion && r.estado !== "en_produccion" && (
-                      <p className="mt-1 max-w-[180px] text-xs text-e-prod-fg">GitLab indica que ya está en producción.</p>
-                    )}
-                    {r.existe_en_gitlab === false && r.estado !== "archivada" && (
-                      <p className="mt-1 max-w-[180px] text-xs text-peligro">Ya no existe en GitLab.</p>
-                    )}
-                  </td>
-                  {editor && (
-                    <td className="whitespace-nowrap px-3 py-3 text-right">
+        <div className="@container mt-4">
+          <div className="panel">
+            <div
+              className={`hidden items-center gap-x-4 bg-charcoal px-3 py-2.5 text-xs font-bold uppercase tracking-wide text-white @3xl:grid ${columnas}`}
+            >
+              <span>Rama</span>
+              <span>Motivo</span>
+              <span className="hidden @6xl:block">Encargados</span>
+              <span className="hidden @6xl:block">Creada</span>
+              <span>Estado</span>
+              {editor && <span className="sr-only">Acciones</span>}
+            </div>
+            <ul>
+              {ramas.map((r) => {
+                const encargados = r.encargados.map((e) => e.nombre).join(", ");
+                return (
+                  <li
+                    key={r.id}
+                    className={`grid grid-cols-1 items-start gap-x-4 gap-y-2 border-b border-borde-suave px-3 py-3 last:border-0 hover:bg-fondo/60 ${columnas}`}
+                  >
+                    <div className="min-w-0">
+                      {r.url ? (
+                        <a
+                          href={r.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="break-all font-mono text-[13px] font-bold text-charcoal underline-offset-2 hover:underline"
+                        >
+                          {r.nombre}
+                        </a>
+                      ) : (
+                        <span className="break-all font-mono text-[13px] font-bold">{r.nombre}</span>
+                      )}
+                      <p className="text-xs text-suave">{r.proyecto?.nombre}</p>
+                      <InsigniaCaso numeroCaso={r.numero_caso} tienePlan={r.tiene_plan} />
+                    </div>
+
+                    <div className="min-w-0">
+                      {r.motivo?.trim() ? (
+                        <p className="line-clamp-4">{r.motivo}</p>
+                      ) : r.estado === "archivada" ? (
+                        <span className="text-suave">—</span>
+                      ) : (
+                        <span className="bg-e-qa1-bg px-2 py-0.5 text-xs font-bold text-e-qa1-fg">
+                          Falta el motivo
+                        </span>
+                      )}
+                      <p className="mt-1 text-xs text-suave @6xl:hidden">
+                        {encargados || "Sin encargados"} · <span className="tabular-nums">{r.fecha_creacion ?? "sin fecha"}</span>
+                      </p>
+                    </div>
+
+                    <p className="hidden min-w-0 text-suave @6xl:block">{encargados || "—"}</p>
+                    <p className="hidden whitespace-nowrap tabular-nums text-suave @6xl:block">{r.fecha_creacion ?? "—"}</p>
+
+                    <div className="min-w-0">
+                      {editor ? (
+                        <SelectorEstado
+                          ramaId={r.id}
+                          nombre={r.nombre}
+                          estado={r.estado}
+                          puedePlanificar={esAdmin(perfil)}
+                        />
+                      ) : (
+                        <InsigniaEstado estado={r.estado} />
+                      )}
+                      {r.mergeada_a_produccion && r.estado !== "en_produccion" && (
+                        <p className="mt-1 text-xs text-e-prod-fg">GitLab indica que ya está en producción.</p>
+                      )}
+                      {r.existe_en_gitlab === false && r.estado !== "archivada" && (
+                        <p className="mt-1 text-xs text-peligro">Ya no existe en GitLab.</p>
+                      )}
+                    </div>
+
+                    {editor && (
                       <EnlaceCarga
                         href={`/ramas/${r.id}/editar`}
                         texto="Abriendo la rama…"
-                        className="boton-secundario boton-chico"
+                        className="boton-secundario boton-chico justify-self-start whitespace-nowrap @3xl:justify-self-end"
                       >
                         Editar
                       </EnlaceCarga>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         </div>
       )}
 

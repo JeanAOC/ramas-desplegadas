@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { crearClienteNavegador } from "@/lib/supabase/navegador";
 import { useAvisos } from "@/components/Avisos";
+import { FondoRamas } from "@/components/FondoRamas";
 
 // Inicio de sesión único (SSO) con la cuenta de la empresa en Microsoft Entra ID.
 // No hay correo ni contraseña propios: Microsoft valida a la persona y Supabase crea la sesión.
@@ -66,40 +67,40 @@ export default function Entrar() {
   }
 
   return (
-    <div className="grid min-h-screen md:grid-cols-[1fr_minmax(400px,480px)]">
-      <section className="hidden bg-charcoal p-12 text-white md:flex md:flex-col md:justify-between">
-        <p className="text-sm font-bold tracking-wide">Registro de ramas</p>
-        <div className="max-w-md border-l-4 border-slate pl-6">
-          <h1 className="text-3xl font-bold leading-tight tracking-tight">
-            Qué rama se creó, por qué, y cuándo sale a producción.
-          </h1>
-          <p className="mt-4 text-white/75">
-            Un solo lugar para el equipo, conectado a GitLab, en lugar de una hoja de cálculo.
-          </p>
+    <div className="relative grid min-h-screen place-items-center overflow-hidden bg-fondo px-4 py-10">
+      <FondoRamas />
+
+      <main className="relative w-[min(100%,26rem)]">
+        <div className="panel border-t-4 border-t-charcoal px-8 pb-8 pt-9">
+          <span
+            aria-hidden="true"
+            className="flex h-12 w-12 items-center justify-center bg-charcoal text-white"
+          >
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <circle cx="6" cy="5" r="2.2" />
+              <circle cx="6" cy="19" r="2.2" />
+              <circle cx="18" cy="9" r="2.2" />
+              <path d="M6 7.2v9.6M18 11.2c0 4-6 3-12 5.6" />
+            </svg>
+          </span>
+
+          <h1 className="mt-5 text-2xl font-bold tracking-tight">Registro de ramas</h1>
+          <p className="mt-1 text-sm text-suave">Entra con tu cuenta de la empresa.</p>
+
+          <button
+            type="button"
+            onClick={entrarConMicrosoft}
+            className="boton mt-7 flex w-full items-center justify-center gap-3 py-3"
+          >
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 21 21">
+              <rect x="1" y="1" width="9" height="9" fill="#f25022" />
+              <rect x="11" y="1" width="9" height="9" fill="#7fba00" />
+              <rect x="1" y="11" width="9" height="9" fill="#00a4ef" />
+              <rect x="11" y="11" width="9" height="9" fill="#ffb900" />
+            </svg>
+            Continuar con Microsoft
+          </button>
         </div>
-        <p className="text-xs text-white/60">QA1 · QA2 · Producción</p>
-      </section>
-
-      <main className="flex flex-col justify-center bg-superficie px-8 py-12 md:px-12">
-        <p className="mb-6 text-sm font-bold tracking-wide md:hidden">Registro de ramas</p>
-        <h2 className="text-xl font-bold">Entrar</h2>
-        <p className="mt-1 text-sm text-suave">
-          Usa tu cuenta de la empresa. No necesitas crear otra contraseña.
-        </p>
-
-        <button type="button" onClick={entrarConMicrosoft} className="boton mt-6 flex items-center justify-center gap-3 py-3">
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 21 21">
-            <rect x="1" y="1" width="9" height="9" fill="#f25022" />
-            <rect x="11" y="1" width="9" height="9" fill="#7fba00" />
-            <rect x="1" y="11" width="9" height="9" fill="#00a4ef" />
-            <rect x="11" y="11" width="9" height="9" fill="#ffb900" />
-          </svg>
-          Entrar con la cuenta de la empresa
-        </button>
-
-        <p className="mt-6 text-xs text-suave">
-          Si es tu primera vez, tu usuario queda como Lector hasta que un administrador te dé permisos.
-        </p>
       </main>
     </div>
   );

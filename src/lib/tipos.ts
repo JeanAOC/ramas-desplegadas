@@ -18,7 +18,17 @@ export const ESTADOS: { valor: EstadoRama; etiqueta: string; clase: string }[] =
   { valor: "archivada", etiqueta: "Archivada", clase: "bg-e-arch-bg text-e-arch-fg" },
 ];
 
-export const estadoInfo = (v: string) =>
+/** Una rama con más de estos días, ya mezclada a producción en GitLab, se considera desplegada. */
+export const DIAS_RAMA_ANTIGUA = 30;
+
+/** Antigüedad mínima que se puede elegir en los botones de limpieza. 0 = sin mínimo (incluye las de hoy). */
+export const PLAZOS_ANTIGUEDAD: { dias: number; etiqueta: string }[] = [
+  { dias: 30, etiqueta: "Más de 30 días" },
+  { dias: 7, etiqueta: "Más de 7 días" },
+  { dias: 0, etiqueta: "Sin mínimo (también recientes)" },
+];
+
+export const estadoInfo =(v: string) =>
   ESTADOS.find((e) => e.valor === v) ?? ESTADOS[0];
 
 export const ROLES: { valor: Rol; etiqueta: string }[] = [
@@ -40,6 +50,8 @@ export type RamaFila = {
   origen: "excel" | "gitlab" | "manual";
   existe_en_gitlab: boolean | null;
   mergeada_a_produccion: boolean | null;
+  numero_caso: string | null; // ticket (p. ej. de JudIT) que originó la rama
+  tiene_plan: boolean; // ¿ya existe el plan de trabajo de ese caso?
   proyecto: { id: string; nombre: string } | null;
   encargados: { nombre: string }[];
 };

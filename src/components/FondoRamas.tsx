@@ -1,0 +1,146 @@
+﻿// Fondo decorativo del login: un gráfico de ramas de git (como el de GitLab) con línea principal,
+// ramas que salen y se vuelven a unir (merge), commits, etiquetas de rama y códigos de commit.
+// Los nombres son inventados y genéricos; no son ramas reales.
+//
+// Se dibuja dos veces con los mismos datos: en horizontal para pantallas anchas y en vertical
+// (ejes intercambiados) para celulares, donde el horizontal quedaría recortado.
+
+type Rama = {
+  x1: number; // dónde sale
+  x2: number; // dónde se une de nuevo
+  desde: number; // y de la línea de la que sale
+  y: number; // y de la rama
+  color: string;
+  nombre: string;
+  commits: number;
+  sinCodigos?: boolean; // no dibujar códigos de commit (estorban a una sub-rama)
+};
+
+const PRINCIPAL = 450;
+const SLATE = "#708090";
+
+const RAMAS: Rama[] = [
+  // Regla: una sub-rama sale y se une SOBRE el tramo recto de su rama madre
+  // (de madre.x1 + 100 a madre.x2 - 100), a la misma altura (desde = madre.y).
+  { x1: 40, x2: 560, desde: PRINCIPAL, y: 340, color: SLATE, nombre: "fix_login", commits: 3 },
+  { x1: 140, x2: 460, desde: 340, y: 215, color: "#17407a", nombre: "fix_texto", commits: 2 },
+  { x1: 640, x2: 1000, desde: PRINCIPAL, y: 120, color: "#6b4a05", nombre: "feat_reportes", commits: 3, sinCodigos: true },
+  { x1: 150, x2: 720, desde: PRINCIPAL, y: 700, color: "#7a3a08", nombre: "fix_filtros", commits: 4 },
+  { x1: 1040, x2: 1560, desde: PRINCIPAL, y: 330, color: "#17407a", nombre: "hotfix_pdf", commits: 3 },
+  { x1: 1140, x2: 1460, desde: 330, y: 205, color: SLATE, nombre: "wip_menu", commits: 2 },
+  { x1: 860, x2: 1400, desde: PRINCIPAL, y: 720, color: SLATE, nombre: "feat_usuarios", commits: 3, sinCodigos: true },
+  { x1: 1000, x2: 1300, desde: 720, y: 815, color: "#12563a", nombre: "ajuste_estados", commits: 2 },
+];
+
+const HASHES = ["a3f9c1e", "7be02d4", "c81f5a0", "5d9e3b7", "e24a6c8", "09bd71f", "3fc8a25", "b6710de"];
+
+function commitsDe(r: Rama) {
+  const ini = r.x1 + 100;
+  const fin = r.x2 - 100;
+  const paso = (fin - ini) / (r.commits + 1);
+  return Array.from({ length: r.commits }, (_, i) => ini + paso * (i + 1));
+}
+
+function Grafico({ vertical }: { vertical: boolean }) {
+  // En vertical se intercambian los ejes: lo que era x (a lo largo) pasa a ser y.
+  const P = (x: number, y: number) => (vertical ? `${y} ${x}` : `${x} ${y}`);
+  const cx = (x: number, y: number) => (vertical ? y : x);
+  const cy = (x: number, y: number) => (vertical ? x : y);
+
+  const trayecto = (r: Rama) =>
+    `M${P(r.x1, r.desde)} C${P(r.x1 + 50, r.desde)} ${P(r.x1 + 50, r.y)} ${P(r.x1 + 100, r.y)} ` +
+    `${vertical ? "V" : "H"}${r.x2 - 100} ` +
+    `C${P(r.x2 - 50, r.y)} ${P(r.x2 - 50, r.desde)} ${P(r.x2, r.desde)}`;
+
+  const nodosPrincipal = Array.from({ length: 12 }, (_, i) => 40 + i * 140);
+  let h = 0;
+
+  // Etiqueta de texto: en horizontal va sobre la rama; en vertical, a su derecha.
+  const etiqueta = (x: number, y: number, ancho: number, color: string, texto: string, dx = 0, dy = 0) => {
+    const rx = vertical ? cx(x, y) + 12 + dx : x + dx;
+    const ry = vertical ? cy(x, y) - 10 + dy : y + dy;
+    return (
+      <g fontFamily="ui-monospace, Consolas, monospace" fontSize="12.5">
+        <rect x={rx} y={ry} width={ancho} height="21" fill="#f4f6f7" stroke={color} strokeOpacity="0.5" />
+        <text x={rx + 9} y={ry + 15} fill={color} fillOpacity="0.85">
+          {texto}
+        </text>
+      </g>
+    );
+  };
+
+  return (
+    <svg
+      aria-hidden="true"
+      className={`pointer-events-none absolute inset-0 h-full w-full ${vertical ? "md:hidden" : "hidden md:block"}`}
+      viewBox={vertical ? "0 0 900 1600" : "0 0 1600 900"}
+      preserveAspectRatio="xMidYMid slice"
+      fill="none"
+    >
+      {/* línea principal */}
+      <path
+        d={vertical ? `M${PRINCIPAL} -20 V1620` : `M-20 ${PRINCIPAL} H1620`}
+        stroke={SLATE}
+        strokeOpacity="0.32"
+        strokeWidth="3"
+      />
+
+      {/* ramas que salen y se unen */}
+      {RAMAS.map((r) => (
+        <path key={r.nombre} d={trayecto(r)} stroke={r.color} strokeOpacity="0.32" strokeWidth="2.5" strokeLinecap="round" />
+      ))}
+
+      {/* commits de la línea principal */}
+      {nodosPrincipal.map((x) => (
+        <circle key={x} cx={cx(x, PRINCIPAL)} cy={cy(x, PRINCIPAL)} r="6.5" fill="#f4f6f7" stroke={SLATE} strokeOpacity="0.5" strokeWidth="2.5" />
+      ))}
+
+      {RAMAS.map((r) => (
+        <g key={`c-${r.nombre}`}>
+          {/* salida y unión (merge) */}
+          <circle cx={cx(r.x1, r.desde)} cy={cy(r.x1, r.desde)} r="6.5" fill="#f4f6f7" stroke={r.color} strokeOpacity="0.55" strokeWidth="2.5" />
+          <circle cx={cx(r.x2, r.desde)} cy={cy(r.x2, r.desde)} r="8" fill={r.color} fillOpacity="0.4" stroke="#f4f6f7" strokeWidth="2" />
+
+          {/* commits de la rama */}
+          {commitsDe(r).map((x) => (
+            <circle key={x} cx={cx(x, r.y)} cy={cy(x, r.y)} r="6.5" fill="#f4f6f7" stroke={r.color} strokeOpacity="0.55" strokeWidth="2.5" />
+          ))}
+
+          {/* nombre de la rama */}
+          {vertical
+            ? etiqueta(r.x1 + 108, r.y, r.nombre.length * 7.6 + 18, r.color, r.nombre, 0, -6)
+            : etiqueta(r.x1 + 108, r.y - 32, r.nombre.length * 7.6 + 18, r.color, r.nombre, 0, 0)}
+
+          {/* códigos de commit */}
+          {commitsDe(r)
+            .slice(0, r.commits >= 3 && !r.sinCodigos ? 2 : 0)
+            .map((x) => (
+              <text
+                key={`h-${x}`}
+                x={vertical ? cx(x, r.y) + 14 : x - 25}
+                y={vertical ? cy(x, r.y) + 4 : r.y + 26}
+                fill={SLATE}
+                fillOpacity="0.55"
+                fontSize="11"
+                fontFamily="ui-monospace, Consolas, monospace"
+              >
+                {HASHES[h++ % HASHES.length]}
+              </text>
+            ))}
+        </g>
+      ))}
+
+      {/* etiqueta de versión en la línea principal */}
+      {vertical ? etiqueta(1370, PRINCIPAL, 82, "#12563a", "v2026.12", 0, 0) : etiqueta(1370, 418, 82, "#12563a", "v2026.12")}
+    </svg>
+  );
+}
+
+export function FondoRamas() {
+  return (
+    <>
+      <Grafico vertical={false} />
+      <Grafico vertical />
+    </>
+  );
+}

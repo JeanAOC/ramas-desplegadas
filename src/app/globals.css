@@ -182,6 +182,11 @@ dialog.aviso::backdrop {
   .campo:disabled {
     opacity: 0.6;
   }
+  /* Campo con error de validación: borde rojo (el mensaje de texto va debajo del campo). */
+  .campo[aria-invalid="true"] {
+    border-color: var(--color-peligro);
+    box-shadow: inset 3px 0 0 var(--color-peligro);
+  }
   .campo-chico {
     background: var(--color-superficie);
     border: 1px solid var(--color-slate);

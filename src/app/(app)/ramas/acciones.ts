@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { crearClienteServidor } from "@/lib/supabase/servidor";
 import { ESTADOS } from "@/lib/tipos";
-import { urlRama } from "@/lib/gitlab";
+import { consultarRama, gitlabConfigurado, urlRama } from "@/lib/gitlab";
+import { validarCaso, validarPlan } from "@/lib/casos";
 
 export async function cambiarEstado(ramaId: string, estadoNuevo: string) {
   if (!ESTADOS.some((e) => e.valor === estadoNuevo)) {
@@ -57,6 +58,12 @@ export async function editarRama(
   if (motivo && motivo.length < 10)
     return { error: "El motivo es muy corto (mínimo 10 caracteres). Si quieres quitarlo, déjalo vacío." };
 
+  const { caso, error: errorCaso } = validarCaso(datos.get("numero_caso"));
+  if (errorCaso) return { error: errorCaso };
+  const tienePlan = datos.get("tiene_plan") === "on";
+  const errorPlan = validarPlan(tienePlan, caso);
+  if (errorPlan) return { error: errorPlan };
+
   const supabase = await crearClienteServidor();
   const {
     data: { user },
@@ -65,7 +72,7 @@ export async function editarRama(
 
   const { data: actualizada, error } = await supabase
     .from("ramas")
-    .update({ motivo: motivo || null })
+    .update({ motivo: motivo || null, numero_caso: caso, tiene_plan: tienePlan })
     .eq("id", ramaId)
     .select("id");
   if (error) return { error: "No se pudo guardar el cambio. Inténtalo de nuevo." };
@@ -127,6 +134,12 @@ export async function crearRama(datos: FormData): Promise<{ error: string | null
     return { error: "Cuenta en una frase por qué se creó la rama (mínimo 10 caracteres)." };
   if (!encargados.length) return { error: "Elige al menos un encargado." };
 
+  const { caso, error: errorCaso } = validarCaso(datos.get("numero_caso"));
+  if (errorCaso) return { error: errorCaso };
+  const tienePlan = datos.get("tiene_plan") === "on";
+  const errorPlan = validarPlan(tienePlan, caso);
+  if (errorPlan) return { error: errorPlan };
+
   const supabase = await crearClienteServidor();
   const {
     data: { user },
@@ -140,6 +153,18 @@ export async function crearRama(datos: FormData): Promise<{ error: string | null
   ]);
   if (!proyecto) return { error: "No encontramos ese proyecto." };
 
+  // El proyecto y la rama vienen de GitLab: se comprueba aquí, en el servidor, que la rama existe de verdad
+  // (la pantalla ya lo limita, pero esto evita que se registren nombres inventados).
+  let existeEnGitlab: boolean | null = null;
+  if (gitlabConfigurado()) {
+    const consulta = await consultarRama(proyecto.gitlab_path, nombre);
+    if (consulta.estado === "no_existe")
+      return { error: "Esa rama no existe en GitLab en el proyecto elegido. Elige una de la lista." };
+    if (consulta.estado === "error")
+      return { error: "No se pudo verificar la rama en GitLab. Inténtalo de nuevo en un momento." };
+    existeEnGitlab = true;
+  }
+
   const { data: rama, error } = await supabase
     .from("ramas")
     .insert({
@@ -150,6 +175,9 @@ export async function crearRama(datos: FormData): Promise<{ error: string | null
       solicitante_id: user.id,
       fecha_creacion: new Date().toISOString().slice(0, 10),
       url: urlRama(proyecto.gitlab_path, nombre),
+      numero_caso: caso,
+      tiene_plan: tienePlan,
+      existe_en_gitlab: existeEnGitlab,
       origen: "manual",
       creado_por: user.id,
     })

@@ -10,12 +10,20 @@ import {
   useTransition,
 } from "react";
 import { useRouter } from "next/navigation";
+import { DIAS_RAMA_ANTIGUA, PLAZOS_ANTIGUEDAD } from "@/lib/tipos";
 
 type Estado =
   | { tipo: "cargando"; titulo: string }
   | { tipo: "exito"; titulo: string; mensaje?: string }
   | { tipo: "error"; titulo: string; mensaje: string }
-  | { tipo: "confirmar"; titulo: string; mensaje: string; textoConfirmar: string; peligro: boolean };
+  | {
+      tipo: "confirmar";
+      titulo: string;
+      mensaje: string;
+      textoConfirmar: string;
+      peligro: boolean;
+      plazos?: { etiqueta: string; avisoSinMinimo: string };
+    };
 
 type Resultado = { error: string | null; mensaje?: string };
 
@@ -39,8 +47,17 @@ type OpcionesConfirmar = {
   peligro?: boolean;
 };
 
+type OpcionesPlazo = OpcionesConfirmar & {
+  /** Rótulo del selector, p. ej. "Antigüedad mínima de las ramas". */
+  etiqueta: string;
+  /** Advertencia que aparece solo si se elige "Sin mínimo" (0 días). */
+  avisoSinMinimo: string;
+};
+
 type Contexto = {
   ejecutar: (o: Opciones) => Promise<boolean>;
+  /** Como confirmar, pero con selector de antigüedad mínima. Devuelve los días elegidos, o null si cancela. */
+  elegirPlazo: (o: OpcionesPlazo) => Promise<number | null>;
   /** Pregunta antes de una acción delicada. Devuelve true si la persona confirma. */
   confirmar: (o: OpcionesConfirmar) => Promise<boolean>;
   /** Va a otra dirección mostrando "cargando" hasta que la página nueva esté lista. */
@@ -68,6 +85,8 @@ export function Avisos({ children }: { children: React.ReactNode }) {
   const [estado, setEstado] = useState<Estado | null>(null);
   const dialogo = useRef<HTMLDialogElement>(null);
   const respuesta = useRef<((ok: boolean) => void) | null>(null);
+  const [plazo, setPlazo] = useState(DIAS_RAMA_ANTIGUA);
+  const plazoRef = useRef(DIAS_RAMA_ANTIGUA);
 
   // Abre o cierra el <dialog> nativo según haya aviso.
   useEffect(() => {
@@ -125,6 +144,24 @@ export function Avisos({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  const elegirPlazo = useCallback(
+    (o: OpcionesPlazo) =>
+      new Promise<number | null>((resolve) => {
+        plazoRef.current = DIAS_RAMA_ANTIGUA;
+        setPlazo(DIAS_RAMA_ANTIGUA);
+        respuesta.current = (ok) => resolve(ok ? plazoRef.current : null);
+        setEstado({
+          tipo: "confirmar",
+          titulo: o.titulo,
+          mensaje: o.mensaje,
+          textoConfirmar: o.textoConfirmar ?? "Confirmar",
+          peligro: !!o.peligro,
+          plazos: { etiqueta: o.etiqueta, avisoSinMinimo: o.avisoSinMinimo },
+        });
+      }),
+    [],
+  );
+
   // Navegación con aviso: la transición dura hasta que la página nueva se muestra.
   const router = useRouter();
   const [navegando, iniciarNavegacion] = useTransition();
@@ -153,7 +190,7 @@ export function Avisos({ children }: { children: React.ReactNode }) {
   const peligro = estado?.tipo === "confirmar" && estado.peligro;
 
   return (
-    <AvisosContexto.Provider value={{ ejecutar, confirmar, navegar, cargandoSolo }}>
+    <AvisosContexto.Provider value={{ ejecutar, confirmar, elegirPlazo, navegar, cargandoSolo }}>
       {children}
       <dialog
         ref={dialogo}
@@ -204,10 +241,39 @@ export function Avisos({ children }: { children: React.ReactNode }) {
             ) : (
               "mensaje" in estado &&
               estado.mensaje && (
-                <p id="aviso-mensaje" className="mt-2 text-sm text-suave">
+                <p
+                  id="aviso-mensaje"
+                  className="mt-2 max-h-[40vh] w-full overflow-y-auto whitespace-pre-line text-sm text-suave"
+                >
                   {estado.mensaje}
                 </p>
               )
+            )}
+
+            {estado.tipo === "confirmar" && estado.plazos && (
+              <div className="mt-4 w-full text-left">
+                <label htmlFor="aviso-plazo" className="etiqueta-campo">
+                  {estado.plazos.etiqueta}
+                </label>
+                <select
+                  id="aviso-plazo"
+                  value={plazo}
+                  onChange={(e) => {
+                    plazoRef.current = Number(e.target.value);
+                    setPlazo(plazoRef.current);
+                  }}
+                  className="campo mt-1"
+                >
+                  {PLAZOS_ANTIGUEDAD.map((p) => (
+                    <option key={p.dias} value={p.dias}>{p.etiqueta}</option>
+                  ))}
+                </select>
+                {plazo === 0 && (
+                  <p className="mt-2 border-l-4 border-e-qa1-fg pl-2 text-xs text-suave">
+                    {estado.plazos.avisoSinMinimo}
+                  </p>
+                )}
+              </div>
             )}
 
             {estado.tipo === "confirmar" && (

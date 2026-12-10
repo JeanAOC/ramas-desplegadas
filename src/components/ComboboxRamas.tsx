@@ -25,6 +25,8 @@ export function ComboboxRamas({
   onCambio,
   opciones,
   cargando,
+  invalido = false,
+  describedBy,
 }: {
   id: string;
   name: string;
@@ -32,6 +34,8 @@ export function ComboboxRamas({
   onCambio: (v: string) => void;
   opciones: OpcionRama[];
   cargando: boolean;
+  invalido?: boolean;
+  describedBy?: string;
 }) {
   const [abierto, setAbierto] = useState(false);
   const [activo, setActivo] = useState(0);
@@ -83,6 +87,8 @@ export function ComboboxRamas({
         aria-expanded={hayPanel}
         aria-controls={idLista}
         aria-autocomplete="list"
+        aria-invalid={invalido ? true : undefined}
+        aria-describedby={describedBy}
         aria-activedescendant={hayPanel && visibles.length ? `${idLista}-${indiceActivo}` : undefined}
         autoComplete="off"
         spellCheck={false}
