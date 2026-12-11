@@ -1,6 +1,7 @@
 import { crearClienteServidor } from "@/lib/supabase/servidor";
-import { perfilActual, puedeEditar, esAdmin } from "@/lib/sesion";
-import { BotonYaEnProduccion } from "@/components/BotonYaEnProduccion";
+import { perfilActual, puedeEditar } from "@/lib/sesion";
+// import { esAdmin } from "@/lib/sesion";
+// import { BotonYaEnProduccion } from "@/components/BotonYaEnProduccion";
 import {
   TIPOS_RAMA,
   esRamaDeTrabajo,
@@ -28,8 +29,12 @@ type Filtros = {
   hasta?: string;
 };
 
-// Solo se aceptan fechas con formato AAAA-MM-DD.
-const fechaValida = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "");
+// Se acepta AAAA-MM-DD o AAAA-MM-DDTHH:mm (campo fecha y hora). Devuelve el valor para el campo
+// ("" si no es válido); "limite" lo convierte a "AAAA-MM-DD HH:mm" para comparar con el commit.
+const fechaHoraValida = (v?: string) =>
+  v && /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(v) ? v : "";
+const limite = (v: string, finDelDia: "00:00" | "23:59") =>
+  v ? (v.includes("T") ? v.replace("T", " ") : `${v} ${finDelDia}`) : "";
 
 // Ramas que existen en GitLab pero nadie ha registrado todavía.
 export default async function PorDocumentar({ searchParams }: { searchParams: Promise<Filtros> }) {
@@ -49,7 +54,7 @@ export default async function PorDocumentar({ searchParams }: { searchParams: Pr
     );
   }
 
-  const tipo = f.tipo === "todas" || TIPOS_RAMA.some((t) => t.valor === f.tipo) ? f.tipo! : "trabajo";
+  const tipo = f.tipo === "todas" || TIPOS_RAMA.some((t) => t.valor === f.tipo) ? f.tipo! : "todas";
 
   const supabase = await crearClienteServidor();
   const [{ data: proyectos }, { data: registradas }] = await Promise.all([
@@ -70,6 +75,7 @@ export default async function PorDocumentar({ searchParams }: { searchParams: Pr
             proyecto: p.nombre,
             nombre: r.nombre,
             fecha: r.fecha,
+            fechaHora: r.fechaHora,
             commitTitulo: r.commitTitulo,
             commitAutor: r.commitAutor,
             commitUrl: r.commitUrl,
@@ -88,8 +94,10 @@ export default async function PorDocumentar({ searchParams }: { searchParams: Pr
   const cuentaTipo = (t: TipoRama) => todasSinFiltrar.filter((r) => r.tipoRama === t).length;
 
   const q = (f.q ?? "").trim().toLowerCase();
-  const desde = fechaValida(f.desde);
-  const hasta = fechaValida(f.hasta);
+  const desde = fechaHoraValida(f.desde);
+  const hasta = fechaHoraValida(f.hasta);
+  const desdeLimite = limite(desde, "00:00");
+  const hastaLimite = limite(hasta, "23:59");
   const filtradas = todasSinFiltrar
     .filter((r) => tipo === "todas" || r.tipoRama === tipo)
     .filter((r) => !f.proyecto || r.proyectoId === f.proyecto)
@@ -100,9 +108,9 @@ export default async function PorDocumentar({ searchParams }: { searchParams: Pr
         (r.commitAutor ?? "").toLowerCase().includes(q) ||
         (r.commitTitulo ?? "").toLowerCase().includes(q),
     )
-    .filter((r) => !desde || (r.fecha !== null && r.fecha >= desde))
-    .filter((r) => !hasta || (r.fecha !== null && r.fecha <= hasta))
-    .sort((a, b) => (b.fecha ?? "").localeCompare(a.fecha ?? ""));
+    .filter((r) => !desdeLimite || (r.fechaHora !== null && r.fechaHora >= desdeLimite))
+    .filter((r) => !hastaLimite || (r.fechaHora !== null && r.fechaHora <= hastaLimite))
+    .sort((a, b) => (b.fechaHora ?? "").localeCompare(a.fechaHora ?? ""));
 
   const pedido = Number(f.por);
   const porPagina = OPCIONES_POR_PAGINA.includes(pedido) ? pedido : POR_PAGINA_INICIAL;
@@ -133,7 +141,9 @@ export default async function PorDocumentar({ searchParams }: { searchParams: Pr
             {cuentaTipo("despliegue")} de despliegue o respaldo y {cuentaTipo("base")} base.
           </p>
         </div>
+        {/* Botón de limpieza, desactivado por ahora. Para volver a usarlo: descomentar esta línea y su import.
         {esAdmin(perfil) && <BotonYaEnProduccion />}
+        */}
       </header>
 
       <FormularioFiltro
@@ -157,19 +167,19 @@ export default async function PorDocumentar({ searchParams }: { searchParams: Pr
         <div>
           <label htmlFor="tipo" className="etiqueta-campo">Tipo</label>
           <select id="tipo" name="tipo" defaultValue={tipo} className="campo mt-1">
+            <option value="todas">Todas</option>
             {TIPOS_RAMA.map((t) => (
               <option key={t.valor} value={t.valor}>{t.etiqueta}</option>
             ))}
-            <option value="todas">Todas</option>
           </select>
         </div>
         <div>
           <label htmlFor="desde" className="etiqueta-campo">Último cambio desde</label>
-          <input id="desde" name="desde" type="date" defaultValue={desde} max={hasta || undefined} className="campo mt-1" />
+          <input id="desde" name="desde" type="datetime-local" defaultValue={desde.length === 10 ? `${desde}T00:00` : desde} max={hasta || undefined} className="campo mt-1" />
         </div>
         <div>
           <label htmlFor="hasta" className="etiqueta-campo">Hasta</label>
-          <input id="hasta" name="hasta" type="date" defaultValue={hasta} min={desde || undefined} className="campo mt-1" />
+          <input id="hasta" name="hasta" type="datetime-local" defaultValue={hasta.length === 10 ? `${hasta}T23:59` : hasta} min={desde || undefined} className="campo mt-1" />
         </div>
         <button className="boton">Filtrar</button>
         <EnlaceCarga

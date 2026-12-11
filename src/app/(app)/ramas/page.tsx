@@ -6,8 +6,8 @@ import { InsigniaEstado } from "@/components/InsigniaEstado";
 import { InsigniaCaso } from "@/components/InsigniaCaso";
 import { SelectorEstado } from "@/components/SelectorEstado";
 import { FormularioFiltro } from "@/components/FormularioFiltro";
-import { BotonRamasAntiguas } from "@/components/BotonRamasAntiguas";
-import { BotonRamasBorradas } from "@/components/BotonRamasBorradas";
+// import { BotonRamasAntiguas } from "@/components/BotonRamasAntiguas";
+// import { BotonRamasBorradas } from "@/components/BotonRamasBorradas";
 import { EnlaceCarga } from "@/components/EnlaceCarga";
 import { Paginacion } from "@/components/Paginacion";
 import { SelectorPorPagina } from "@/components/SelectorPorPagina";
@@ -110,8 +110,10 @@ export default async function Ramas({ searchParams }: { searchParams: Promise<Fi
         </div>
         {editor && (
           <div className="flex flex-wrap gap-2">
+            {/* Botones de limpieza, desactivados por ahora. Para volver a usarlos: descomentar estas dos líneas y sus imports.
             {esAdmin(perfil) && <BotonRamasAntiguas />}
             {esAdmin(perfil) && <BotonRamasBorradas />}
+            */}
             <Link href="/ramas/nueva" className="boton">
               Registrar rama
             </Link>

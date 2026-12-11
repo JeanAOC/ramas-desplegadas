@@ -11,6 +11,7 @@ export type FilaGitlab = {
   proyecto: string;
   nombre: string;
   fecha: string | null;
+  fechaHora: string | null; // "AAAA-MM-DD HH:mm"
   commitTitulo: string | null;
   commitAutor: string | null;
   commitUrl: string | null;
@@ -220,14 +221,17 @@ export function TablaPorDocumentar({
                     <span className="text-suave">Sin mensaje de commit</span>
                   )}
                   <p className="mt-0.5 text-xs text-suave @6xl:hidden">
-                    {f.commitAutor ?? "Autor desconocido"} · <span className="tabular-nums">{f.fecha ?? "sin fecha"}</span>
+                    {f.commitAutor ?? "Autor desconocido"} · <span className="tabular-nums">{f.fechaHora ?? "sin fecha"}</span>
                   </p>
                 </div>
 
                 <p className="hidden min-w-0 truncate text-suave @6xl:block" title={f.commitAutor ?? undefined}>
                   {f.commitAutor ?? "—"}
                 </p>
-                <p className="hidden tabular-nums text-suave @6xl:block">{f.fecha ?? "—"}</p>
+                <p className="hidden tabular-nums text-suave @6xl:block">
+                  {f.fecha ?? "—"}
+                  {f.fechaHora && <span className="block text-xs">{f.fechaHora.slice(11)}</span>}
+                </p>
 
                 {editor && (
                   <Link

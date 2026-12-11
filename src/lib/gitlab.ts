@@ -6,7 +6,8 @@ export type RamaGitlab = {
   nombre: string;
   protegida: boolean;
   porDefecto: boolean;
-  fecha: string | null; // fecha del último commit
+  fecha: string | null; // fecha del último commit (AAAA-MM-DD, hora local)
+  fechaHora: string | null; // fecha y hora del último commit (AAAA-MM-DD HH:mm, hora local)
   commitTitulo: string | null; // primera línea del mensaje del último commit
   commitAutor: string | null; // quién hizo el último commit
   commitUrl: string | null;
@@ -38,6 +39,28 @@ async function pedir(ruta: string): Promise<Response> {
 
 const idProyecto = (gitlabPath: string) => encodeURIComponent(gitlabPath);
 
+// El servidor (Vercel) trabaja en UTC; las horas se muestran en la zona de la empresa.
+// Se puede cambiar con ZONA_HORARIA en las variables de entorno.
+const zonaHoraria = () => process.env.ZONA_HORARIA || "America/Bogota";
+
+/** Convierte la fecha ISO de GitLab a "AAAA-MM-DD HH:mm" en la zona horaria de la empresa. */
+function aHoraLocal(iso?: string): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const partes = new Intl.DateTimeFormat("en-CA", {
+    timeZone: zonaHoraria(),
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(d);
+  const p = (tipo: string) => partes.find((x) => x.type === tipo)?.value ?? "00";
+  return `${p("year")}-${p("month")}-${p("day")} ${p("hour")}:${p("minute")}`;
+}
+
 /** Todas las ramas de un proyecto (GitLab responde de 100 en 100). */
 export async function listarRamas(gitlabPath: string): Promise<RamaGitlab[]> {
   const ramas: RamaGitlab[] = [];
@@ -53,11 +76,13 @@ export async function listarRamas(gitlabPath: string): Promise<RamaGitlab[]> {
       commit?: { committed_date?: string; title?: string; author_name?: string; web_url?: string };
     }[];
     for (const b of lote) {
+      const fechaHora = aHoraLocal(b.commit?.committed_date);
       ramas.push({
         nombre: b.name,
         protegida: b.protected,
         porDefecto: b.default,
-        fecha: b.commit?.committed_date?.slice(0, 10) ?? null,
+        fecha: fechaHora?.slice(0, 10) ?? null,
+        fechaHora,
         commitTitulo: b.commit?.title ?? null,
         commitAutor: b.commit?.author_name ?? null,
         commitUrl: b.commit?.web_url ?? null,
@@ -102,13 +127,15 @@ export async function consultarRama(gitlabPath: string, nombre: string): Promise
       default: boolean;
       commit?: { committed_date?: string; title?: string; author_name?: string; web_url?: string };
     };
+    const fechaHora = aHoraLocal(b.commit?.committed_date);
     return {
       estado: "existe",
       rama: {
         nombre: b.name,
         protegida: b.protected,
         porDefecto: b.default,
-        fecha: b.commit?.committed_date?.slice(0, 10) ?? null,
+        fecha: fechaHora?.slice(0, 10) ?? null,
+        fechaHora,
         commitTitulo: b.commit?.title ?? null,
         commitAutor: b.commit?.author_name ?? null,
         commitUrl: b.commit?.web_url ?? null,

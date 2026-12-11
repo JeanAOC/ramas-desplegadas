@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useAvisos } from "@/components/Avisos";
 
 // Formulario de filtros (GET): navega sin recargar toda la página y muestra "cargando".
@@ -14,10 +14,14 @@ export function FormularioFiltro({
   texto?: string;
 }) {
   const ruta = usePathname();
+  const consulta = useSearchParams().toString();
   const { navegar } = useAvisos();
 
   return (
     <form
+      // Al cambiar la dirección (filtrar o «Limpiar») se vuelve a crear el formulario,
+      // para que los campos muestren de nuevo lo que dice la dirección y no lo que se había escrito.
+      key={consulta}
       method="get"
       className={className}
       onSubmit={(e) => {

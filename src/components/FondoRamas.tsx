@@ -69,11 +69,51 @@ function Grafico({ vertical }: { vertical: boolean }) {
     );
   };
 
+  const visibilidad = vertical ? "md:hidden" : "hidden md:block";
+  const caja = vertical ? "0 0 900 1600" : "0 0 1600 900";
+
   return (
+    <>
+    {/* Capa animada, aparte del dibujo fijo: solo unos pocos trazos cortos que "viajan" por las ramas,
+        como commits en movimiento. Al estar en su propia capa, el dibujo fijo no se vuelve a pintar. */}
     <svg
       aria-hidden="true"
-      className={`pointer-events-none absolute inset-0 h-full w-full ${vertical ? "md:hidden" : "hidden md:block"}`}
-      viewBox={vertical ? "0 0 900 1600" : "0 0 1600 900"}
+      className={`pulsos pointer-events-none absolute inset-0 h-full w-full transform-gpu ${visibilidad}`}
+      viewBox={caja}
+      preserveAspectRatio="xMidYMid slice"
+      fill="none"
+    >
+      <path
+        d={vertical ? `M${PRINCIPAL} -20 V1620` : `M-20 ${PRINCIPAL} H1620`}
+        pathLength="100"
+        className="pulso-rama"
+        stroke={SLATE}
+        strokeOpacity="0.6"
+        strokeWidth="3.5"
+        strokeLinecap="round"
+        strokeDasharray="3 47"
+        style={{ animationDuration: "14s", animationDelay: "-3s" }}
+      />
+      {RAMAS.map((r, i) => (
+        <path
+          key={`p-${r.nombre}`}
+          d={trayecto(r)}
+          pathLength="100"
+          className="pulso-rama"
+          stroke={r.color}
+          strokeOpacity="0.6"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          strokeDasharray="8 92"
+          style={{ animationDuration: `${7 + (i % 4) * 1.5}s`, animationDelay: `-${(i * 2.3).toFixed(1)}s` }}
+        />
+      ))}
+    </svg>
+
+    <svg
+      aria-hidden="true"
+      className={`pointer-events-none absolute inset-0 h-full w-full ${visibilidad}`}
+      viewBox={caja}
       preserveAspectRatio="xMidYMid slice"
       fill="none"
     >
@@ -133,6 +173,7 @@ function Grafico({ vertical }: { vertical: boolean }) {
       {/* etiqueta de versión en la línea principal */}
       {vertical ? etiqueta(1370, PRINCIPAL, 82, "#12563a", "v2026.12", 0, 0) : etiqueta(1370, 418, 82, "#12563a", "v2026.12")}
     </svg>
+    </>
   );
 }
 

@@ -166,6 +166,23 @@ dialog.aviso::backdrop {
   }
 }
 
+/* Fondo del login: trazos cortos que recorren las ramas (como commits en movimiento).
+   Solo se anima el desplazamiento del guion de unos pocos trazos, en una capa propia. */
+.pulso-rama {
+  stroke-dashoffset: 0;
+  animation: pulso-rama linear infinite;
+}
+@keyframes pulso-rama {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pulsos {
+    display: none;
+  }
+}
+
 /* Piezas compartidas: un solo lugar para el aspecto de controles y paneles. */
 @layer components {
   .panel {
