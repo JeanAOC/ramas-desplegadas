@@ -69,9 +69,15 @@ export default function Entrar() {
   return (
     <div className="relative grid min-h-screen place-items-center overflow-hidden bg-fondo px-4 py-10">
       <FondoRamas />
+      {/* Un resplandor claro detrás de la tarjeta, para que destaque sobre el gráfico. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 top-1/2 h-[34rem] w-[min(100vw,52rem)] -translate-x-1/2 -translate-y-1/2"
+        style={{ background: "radial-gradient(closest-side, rgba(255,255,255,0.85), rgba(255,255,255,0) 100%)" }}
+      />
 
       <main className="relative w-[min(100%,26rem)]">
-        <div className="panel border-t-4 border-t-charcoal px-8 pb-8 pt-9">
+        <div className="panel tarjeta-entrada border-t-4 border-t-charcoal px-8 pb-8 pt-9 shadow-[0_24px_50px_-24px_rgba(54,69,79,0.45)]">
           <span
             aria-hidden="true"
             className="flex h-12 w-12 items-center justify-center bg-charcoal text-white"
