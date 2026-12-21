@@ -3,6 +3,7 @@ import { perfilActual, esAdmin } from "@/lib/sesion";
 import { fechaLarga, diasHasta } from "@/lib/fechas";
 import { PlanificadorDespliegue, type RamaLista } from "@/components/PlanificadorDespliegue";
 import { AccionesDespliegue, BotonQuitarRama } from "@/components/AccionesDespliegue";
+import { EnlaceCarga } from "@/components/EnlaceCarga";
 
 type RamaEnDespliegue = {
   id: string;
@@ -90,12 +91,19 @@ export default async function Despliegues() {
 
   return (
     <div className="max-w-6xl">
-      <header className="border-b-2 border-charcoal pb-4">
-        <h1 className="titulo-pagina">Despliegues</h1>
-        <p className="text-sm text-suave">
-          Qué ramas salen a producción y cuándo.
-          {!admin && " Solo un administrador puede asignar fechas."}
-        </p>
+      <header className="flex flex-wrap items-end justify-between gap-3 border-b-2 border-charcoal pb-4">
+        <div>
+          <h1 className="titulo-pagina">Despliegues</h1>
+          <p className="text-sm text-suave">
+            Qué ramas salen a producción y cuándo.
+            {!admin && " Solo un administrador puede asignar fechas."}
+          </p>
+        </div>
+        {admin && (
+          <EnlaceCarga href="/despliegues/documentos" texto="Abriendo la configuración…" className="boton-secundario">
+            Configurar documentos
+          </EnlaceCarga>
+        )}
       </header>
 
       <section aria-labelledby="proximos" className="mt-6">

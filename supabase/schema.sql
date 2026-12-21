@@ -229,3 +229,52 @@ for each row execute function public.proteger_perfil();
 alter table public.ramas add column if not exists numero_caso text;
 alter table public.ramas add column if not exists tiene_plan boolean not null default false;
 create index if not exists ramas_numero_caso_idx on public.ramas (numero_caso);
+
+-- ───────────── Documentos de despliegue (Word) ─────────────
+-- Cada proyecto pertenece a un documento ("SGDE" o "SGDE ADMIN") y es FrontEnd o BackEnd.
+-- Es seguro volver a ejecutar todo este bloque.
+alter table public.proyectos add column if not exists documento text;
+alter table public.proyectos add column if not exists tipo_repo text;
+
+update public.proyectos set documento = 'SGDE',       tipo_repo = 'FrontEnd' where nombre = 'Expedientes_Rama';
+update public.proyectos set documento = 'SGDE',       tipo_repo = 'BackEnd'  where nombre = 'servicios_backend';
+update public.proyectos set documento = 'SGDE ADMIN', tipo_repo = 'FrontEnd' where nombre = 'admin_module_sgde';
+update public.proyectos set documento = 'SGDE ADMIN', tipo_repo = 'BackEnd'  where nombre = 'sgde_admin_backend';
+
+-- Textos fijos de cada documento (responsable, líder, forma de instalación…). Se llenan desde la
+-- pantalla «Configurar documentos»: aquí no se escribe ningún nombre ni correo.
+create table if not exists public.documento_config (
+  documento text primary key,
+  responsable text not null default '',
+  correo text not null default '',
+  lider text not null default '',
+  responsable_carga text not null default '',
+  instalacion_frontend text not null default '',
+  instalacion_backend text not null default '',
+  requisitos text not null default 'No aplica',
+  observaciones text not null default 'No aplica',
+  actualizado_en timestamptz not null default now()
+);
+insert into public.documento_config (documento) values ('SGDE'), ('SGDE ADMIN') on conflict do nothing;
+
+-- Imágenes fijas (logo, banner del pie y firmas). Se suben desde la app y NO pasan por GitHub.
+create table if not exists public.documento_imagenes (
+  clave text primary key,   -- logo | banner | firma_responsable_carga | firma_lider
+  tipo text not null,       -- image/png o image/jpeg
+  base64 text not null,
+  actualizado_en timestamptz not null default now()
+);
+
+alter table public.documento_config enable row level security;
+alter table public.documento_imagenes enable row level security;
+
+drop policy if exists admin_documento_config on public.documento_config;
+create policy admin_documento_config on public.documento_config for all to authenticated
+  using (rol_actual() = 'administrador') with check (rol_actual() = 'administrador');
+
+drop policy if exists admin_documento_imagenes on public.documento_imagenes;
+create policy admin_documento_imagenes on public.documento_imagenes for all to authenticated
+  using (rol_actual() = 'administrador') with check (rol_actual() = 'administrador');
+
+grant select, insert, update, delete on public.documento_config, public.documento_imagenes to authenticated;
+grant all on public.documento_config, public.documento_imagenes to service_role;

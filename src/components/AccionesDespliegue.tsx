@@ -9,6 +9,7 @@ import {
 } from "@/app/(app)/despliegues/acciones";
 import { useAvisos } from "@/components/Avisos";
 import { fechaLarga } from "@/lib/fechas";
+import { ModalDocumento } from "@/components/ModalDocumento";
 
 type Props = {
   despliegueId: string;
@@ -76,6 +77,7 @@ export function AccionesDespliegue({ despliegueId, fecha, texto, puedePlanificar
 
       {puedePlanificar && (
         <>
+          <ModalDocumento despliegueId={despliegueId} />
           <button
             type="button"
             onClick={() => {
