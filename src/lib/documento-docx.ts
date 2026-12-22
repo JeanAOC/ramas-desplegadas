@@ -93,7 +93,7 @@ function tabla(anchos: number[], encabezado: string[], filas: (string | Paragrap
       margins: { top: 60, bottom: 60, left: 108, right: 108 },
       children:
         typeof contenido === "string"
-          ? [new Paragraph({ spacing: { after: 0 }, children: [new TextRun({ text: contenido, bold: cabecera })] })]
+          ? [new Paragraph({ spacing: { after: 0 }, children: [new TextRun({ text: contenido, bold: cabecera, size: 20 })] })]
           : contenido,
     });
   return new Table({
@@ -125,6 +125,9 @@ const espacio = () => new Paragraph({ spacing: { after: 120 }, children: [] });
 
 export async function construirDocumento(e: EntradaDocumento): Promise<Buffer> {
   const { datos } = e;
+  // Lo escrito en el asistente manda; si no hay nada, se usa lo registrado en la app.
+  const encargadoDe = (x: { id: string; encargados: string }) => datos.detalle[x.id]?.encargados || x.encargados;
+  const cambiosDe = (x: { id: string; motivo: string }) => datos.detalle[x.id]?.cambios || x.motivo;
   const hijos: (Paragraph | Table)[] = [];
   const nombreProyecto = "SGDE"; // los documentos ADMIN también llevan «SGDE» como proyecto
 
@@ -156,9 +159,9 @@ export async function construirDocumento(e: EntradaDocumento): Promise<Buffer> {
     hijos.push(titulo2(`Ramas que se deben unificar antes del despliegue ${r.tipo}`));
     hijos.push(
       tabla(
-        [1800, 2200, 1900, 3010],
+        [1900, 2400, 1700, 2910],
         ["Repositorio", "Rama Origen (Feature/Hotfix)", "Encargado", "Cambios Realizados"],
-        r.ramas.map((x) => [r.repo, x.nombre, x.encargados, x.motivo]),
+        r.ramas.map((x) => [r.repo, x.nombre, encargadoDe(x), cambiosDe(x)]),
       ),
       espacio(),
     );
@@ -167,9 +170,9 @@ export async function construirDocumento(e: EntradaDocumento): Promise<Buffer> {
   hijos.push(titulo2("Merge Realizado"), espacio());
   hijos.push(
     tabla(
-      [1500, 2000, 1500, 1300, 2610], // la última (hash de 40 caracteres) es la más ancha y se parte en dos líneas
+      [1800, 2100, 1400, 1200, 2410], // la última (hash de 40 caracteres) es la más ancha y se parte en dos líneas
       ["Repositorio", "Rama Origen", "Rama Destino", "Encargado", "Commit Merge"],
-      e.repos.flatMap((r) => r.ramas.map((x) => [r.repo, x.nombre, e.produccion, x.encargados, datos.commits[x.id] ?? ""])),
+      e.repos.flatMap((r) => r.ramas.map((x) => [r.repo, x.nombre, e.produccion, encargadoDe(x), datos.commits[x.id] ?? ""])),
     ),
     espacio(),
   );

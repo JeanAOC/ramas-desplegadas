@@ -32,7 +32,8 @@ type Textos = {
 
 type Fase = "cargando" | "error" | "listo";
 
-const PASOS = ["Commits", "Capturas", "Textos"];
+const PASOS = ["Commits", "Capturas", "Textos", "Encargado y cambios"];
+const PASO_DETALLE = 3; // índice del paso «Encargado y cambios»
 const HASH = /^[0-9a-f]{7,40}$/i;
 
 function Miniatura({ archivo, alQuitar }: { archivo: File; alQuitar: () => void }) {
@@ -124,6 +125,7 @@ export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
   const [manual, setManual] = useState<Record<string, string>>({}); // ramaId -> hash escrito a mano
   const [capturas, setCapturas] = useState<Record<string, File[]>>({}); // `${proyectoId}|${clave}` y `variables|${documento}`
   const [textos, setTextos] = useState<Record<string, Textos>>({});
+  const [detalle, setDetalle] = useState<Record<string, { encargados: string; cambios: string }>>({}); // ramaId -> encargado y cambios
 
   // Abre o cierra el <dialog> nativo.
   useEffect(() => {
@@ -157,9 +159,15 @@ export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
         return;
       }
       const iniciales: Record<string, string> = {};
+      const det: Record<string, { encargados: string; cambios: string }> = {};
       const t: Record<string, Textos> = {};
       for (const doc of d.documentos) {
-        doc.repos.forEach((repo) => repo.ramas.forEach((x) => (iniciales[x.ramaId] = x.opciones[0]?.sha ?? "")));
+        doc.repos.forEach((repo) =>
+          repo.ramas.forEach((x) => {
+            iniciales[x.ramaId] = x.opciones[0]?.sha ?? "";
+            det[x.ramaId] = { encargados: x.encargados, cambios: x.motivo };
+          }),
+        );
         t[doc.documento] = {
           actividades: doc.actividades.join("\n"),
           responsable: doc.config.responsable,
@@ -173,6 +181,7 @@ export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
       }
       setPrep(d);
       setCommits(iniciales);
+      setDetalle(det);
       setTextos(t);
       setActivo(d.documentos[0].documento);
       setPaso(0);
@@ -185,6 +194,12 @@ export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
 
   const doc = prep?.documentos.find((d) => d.documento === activo);
   const t = textos[activo];
+
+  // Ramas del documento al que le falta el encargado o los cambios realizados: bloquean la generación.
+  const faltaDato = (id: string) => !detalle[id]?.encargados.trim() || !detalle[id]?.cambios.trim();
+  const ramasConFalta = (doc?.repos.flatMap((r) => r.ramas) ?? []).filter((r) => faltaDato(r.ramaId));
+  const cambiarDetalle = (id: string, campo: "encargados" | "cambios", valor: string) =>
+    setDetalle((prev) => ({ ...prev, [id]: { ...prev[id], [campo]: valor } }));
 
   const cambiarTexto = (campo: keyof Omit<Textos, "instalacion">, valor: string) =>
     setTextos((prev) => ({ ...prev, [activo]: { ...prev[activo], [campo]: valor } }));
@@ -211,10 +226,18 @@ export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
       setPaso(0);
       return;
     }
+    if (ramasConFalta.length) {
+      setAviso(`Falta el encargado o los cambios realizados de: ${ramasConFalta.map((r) => r.nombre).join(", ")}.`);
+      setPaso(PASO_DETALLE);
+      return;
+    }
     setAviso("");
 
     const datos: DatosDocumento = {
       commits: Object.fromEntries(doc.repos.flatMap((r) => r.ramas).map((r) => [r.ramaId, commits[r.ramaId]])),
+      detalle: Object.fromEntries(
+        doc.repos.flatMap((r) => r.ramas).map((r) => [r.ramaId, { encargados: detalle[r.ramaId].encargados.trim(), cambios: detalle[r.ramaId].cambios.trim() }]),
+      ),
       actividades: t.actividades.split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
       responsable: t.responsable,
       correo: t.correo,
@@ -385,6 +408,11 @@ export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
                           className={`px-3 py-1.5 ${i === paso ? "bg-charcoal text-white" : "border border-borde bg-white text-suave"}`}
                         >
                           {i + 1}. {nombre}
+                          {i === PASO_DETALLE && ramasConFalta.length > 0 && (
+                            <span className="ml-2 bg-peligro px-1.5 py-0.5 text-white">
+                              {ramasConFalta.length} {ramasConFalta.length === 1 ? "falta" : "faltan"}
+                            </span>
+                          )}
                         </button>
                       </li>
                     ))}
@@ -483,6 +511,62 @@ export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
                     </>
                   )}
 
+                  {paso === PASO_DETALLE && (
+                    <div>
+                      <p className="mb-3 text-sm text-suave">
+                        Cada rama debe tener su encargado y lo que se cambió: sin eso no se genera el documento. Lo que
+                        escribas aquí solo cambia este documento; para dejarlo guardado en la rama usa «Editar» en
+                        Ramas.
+                      </p>
+                      {ramasConFalta.length > 0 && (
+                        <p role="alert" className="mb-3 border-l-4 border-peligro px-3 py-2 text-sm text-peligro">
+                          Falta completar {ramasConFalta.length} {ramasConFalta.length === 1 ? "rama" : "ramas"}:{" "}
+                          {ramasConFalta.map((r) => r.nombre).join(", ")}.
+                        </p>
+                      )}
+                      {doc.repos.map((repo) => (
+                        <section key={repo.proyectoId} className="mb-5">
+                          <h3 className="text-sm font-bold">
+                            {repo.tipo} · <span className="font-mono">{repo.repo}</span>
+                          </h3>
+                          {repo.ramas.map((r) => {
+                            const d = detalle[r.ramaId] ?? { encargados: "", cambios: "" };
+                            const falta = faltaDato(r.ramaId);
+                            return (
+                              <fieldset
+                                key={r.ramaId}
+                                className={`mt-2 border p-3 ${falta ? "border-peligro" : "border-borde-suave"}`}
+                              >
+                                <legend className="px-1 text-sm">
+                                  <span className="font-mono font-bold">{r.nombre}</span>
+                                  {falta ? (
+                                    <span className="ml-2 bg-peligro px-1.5 py-0.5 text-xs font-bold text-white">Falta</span>
+                                  ) : (
+                                    <span className="ml-2 bg-e-prod-bg px-1.5 py-0.5 text-xs font-bold text-e-prod-fg">
+                                      Completo
+                                    </span>
+                                  )}
+                                </legend>
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                  {campoTexto(`enc-${r.ramaId}`, "Encargado", d.encargados, (v) =>
+                                    cambiarDetalle(r.ramaId, "encargados", v),
+                                  )}
+                                  {areaTexto(
+                                    `cam-${r.ramaId}`,
+                                    "Cambios realizados",
+                                    d.cambios,
+                                    (v) => cambiarDetalle(r.ramaId, "cambios", v),
+                                    2,
+                                  )}
+                                </div>
+                              </fieldset>
+                            );
+                          })}
+                        </section>
+                      ))}
+                    </div>
+                  )}
+
                   {paso === 2 && (
                     <div className="space-y-3">
                       {areaTexto(
@@ -548,7 +632,13 @@ export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
                   </button>
                 )}
                 {fase === "listo" && paso === PASOS.length - 1 && (
-                  <button type="button" onClick={generar} className="boton">
+                  <button
+                    type="button"
+                    onClick={generar}
+                    disabled={ramasConFalta.length > 0}
+                    title={ramasConFalta.length > 0 ? "Completa el encargado y los cambios de todas las ramas" : undefined}
+                    className="boton"
+                  >
                     Generar y descargar
                   </button>
                 )}

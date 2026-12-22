@@ -91,6 +91,9 @@ export type PreparacionDespliegue = {
 // Lo que el modal manda al generar el documento (las ramas, repos y nombres se vuelven a leer en el servidor).
 export type DatosDocumento = {
   commits: Record<string, string>; // ramaId -> hash elegido
+  // Encargado y «cambios realizados» de cada rama (ramaId -> textos). Parten de lo registrado en la app y se
+  // pueden completar en el asistente; si falta alguno, no se genera el documento.
+  detalle: Record<string, { encargados: string; cambios: string }>;
   actividades: string[];
   responsable: string;
   correo: string;

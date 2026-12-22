@@ -18,9 +18,15 @@ function limpiarDatos(crudo: unknown): DatosDocumento {
   for (const [k, v] of Object.entries((o.commits ?? {}) as Record<string, unknown>)) {
     if (typeof v === "string") commits[k] = v.trim();
   }
+  const detalle: Record<string, { encargados: string; cambios: string }> = {};
+  for (const [k, v] of Object.entries((o.detalle ?? {}) as Record<string, unknown>)) {
+    const d = (v ?? {}) as Record<string, unknown>;
+    detalle[k] = { encargados: texto(d.encargados, 300), cambios: texto(d.cambios, 1000) };
+  }
   const inst = (o.instalacion ?? {}) as Record<string, unknown>;
   return {
     commits,
+    detalle,
     actividades: Array.isArray(o.actividades) ? o.actividades.slice(0, 60).map((a) => texto(a, 1000)) : [],
     responsable: texto(o.responsable, 120),
     correo: texto(o.correo, 160),
@@ -70,6 +76,10 @@ export async function POST(req: Request) {
     for (const x of r.ramas) {
       const sha = datos.commits[x.id] ?? "";
       if (!/^[0-9a-f]{7,40}$/i.test(sha)) return fallo(`Falta confirmar el commit de la rama «${x.nombre}».`, 400);
+      // Sin encargado y sin cambios realizados no se genera el documento (se valida aquí aunque el asistente ya lo haga).
+      const d = datos.detalle[x.id];
+      if (!(d?.encargados || x.encargados) || !(d?.cambios || x.motivo))
+        return fallo(`Falta el encargado o los cambios realizados de la rama «${x.nombre}».`, 400);
     }
   }
 
