@@ -103,7 +103,7 @@ export async function prepararDocumento(
     });
 
   const subidas = new Set((await cargarImagenesFijas(supabase)).map((i) => i.clave));
-  const faltanImagenes = IMAGENES_FIJAS.filter((i) => !subidas.has(i.clave)).map((i) => i.etiqueta);
+  const faltanImagenes: string[] = IMAGENES_FIJAS.filter((i) => !subidas.has(i.clave)).map((i) => i.etiqueta);
   // También las firmas de los responsables (los encargados de las ramas) que todavía no se han subido.
   const responsables = Array.from(
     new Set(despliegue.repos.flatMap((r) => r.ramas.flatMap((x) => separarNombres(x.encargados)))),
