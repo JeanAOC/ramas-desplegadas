@@ -77,7 +77,7 @@ export function AccionesDespliegue({ despliegueId, fecha, texto, puedePlanificar
 
       {puedePlanificar && (
         <>
-          <ModalDocumento despliegueId={despliegueId} />
+          <ModalDocumento despliegueIds={[despliegueId]} />
           <button
             type="button"
             onClick={() => {

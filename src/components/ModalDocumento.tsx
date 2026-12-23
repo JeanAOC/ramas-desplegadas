@@ -1,12 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { prepararDocumento } from "@/app/(app)/despliegues/documento-acciones";
+import {
+  borrarCapturasDia,
+  guardarDetalleRamas,
+  prepararDocumento,
+  quitarCapturaGuardada,
+} from "@/app/(app)/despliegues/documento-acciones";
 import { useAvisos } from "@/components/Avisos";
 import { reducirImagen } from "@/lib/imagen-cliente";
 import {
   CAPTURAS,
   nombreArchivo,
+  type CapturaGuardada,
   type DatosDocumento,
   type NombreDocumento,
   type PreparacionDespliegue,
@@ -66,10 +72,14 @@ function ZonaCapturas({
   etiqueta,
   archivos,
   alCambiar,
+  guardadas = [],
+  alQuitarGuardada,
 }: {
   etiqueta: string;
   archivos: File[];
   alCambiar: (nuevos: File[]) => void;
+  guardadas?: CapturaGuardada[]; // ya guardadas de antes: no hay que volver a subirlas
+  alQuitarGuardada?: (id: number) => void;
 }) {
   const entrada = useRef<HTMLInputElement>(null);
   const agregar = (lista: FileList | File[] | null) => {
@@ -100,8 +110,25 @@ function ZonaCapturas({
           e.target.value = "";
         }}
       />
-      {archivos.length > 0 && (
+      {(archivos.length > 0 || guardadas.length > 0) && (
         <ul className="mt-2 flex flex-wrap gap-2">
+          {guardadas.map((g) => (
+            <li key={g.id} className="relative border border-borde-suave bg-white">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/api/despliegues/captura?id=${g.id}`} alt="Captura guardada" className="h-20 w-32 object-cover object-top" />
+              <span className="absolute bottom-1 left-1 bg-e-prod-bg px-1 text-[10px] font-bold text-e-prod-fg">Guardada</span>
+              {alQuitarGuardada && (
+                <button
+                  type="button"
+                  onClick={() => alQuitarGuardada(g.id)}
+                  aria-label="Quitar la captura guardada"
+                  className="boton-peligro boton-chico absolute right-1 top-1 !px-1.5 !py-0.5"
+                >
+                  ✕
+                </button>
+              )}
+            </li>
+          ))}
           {archivos.map((f, i) => (
             <Miniatura key={`${f.name}-${f.size}-${i}`} archivo={f} alQuitar={() => alCambiar(archivos.filter((_, j) => j !== i))} />
           ))}
@@ -111,8 +138,15 @@ function ZonaCapturas({
   );
 }
 
-export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
-  const { ejecutar, navegar } = useAvisos();
+export function ModalDocumento({
+  despliegueIds,
+  etiqueta = "Generar documento",
+}: {
+  despliegueIds: string[]; // normalmente uno; varios si el mismo día tiene más de un despliegue
+  etiqueta?: string;
+}) {
+  const despliegueId = despliegueIds.join("-"); // solo para los identificadores de la ventana
+  const { ejecutar, confirmar, navegar } = useAvisos();
   const dialogo = useRef<HTMLDialogElement>(null);
   const [abierto, setAbierto] = useState(false);
   const [fase, setFase] = useState<Fase>("cargando");
@@ -126,6 +160,9 @@ export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
   const [capturas, setCapturas] = useState<Record<string, File[]>>({}); // `${proyectoId}|${clave}` y `variables|${documento}`
   const [textos, setTextos] = useState<Record<string, Textos>>({});
   const [detalle, setDetalle] = useState<Record<string, { encargados: string; cambios: string }>>({}); // ramaId -> encargado y cambios
+  const [guardadas, setGuardadas] = useState<CapturaGuardada[]>([]); // capturas ya guardadas de este día
+  const [guardandoDetalle, setGuardandoDetalle] = useState(false);
+  const [mensajeDetalle, setMensajeDetalle] = useState("");
 
   // Abre o cierra el <dialog> nativo.
   useEffect(() => {
@@ -138,11 +175,37 @@ export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
   async function abrir() {
     setAbierto(true);
     setAviso("");
-    // Si ya se preparó y no hubo error, se reabre tal cual: no se pierden las capturas.
-    if (prep && fase === "listo") return;
+    // Si ya se preparó y no hubo error, se reabre tal cual: no se pierden las capturas ni lo escrito.
+    // Pero el encargado y los cambios que estén vacíos se vuelven a leer de las ramas, por si se
+    // completaron mientras tanto (por ejemplo, desde «Editar»).
+    if (prep && fase === "listo") {
+      prepararDocumento(despliegueIds)
+        .then((r) => {
+          const nuevo = r.datos;
+          if (!nuevo) return;
+          setGuardadas(nuevo.guardadas);
+          setDetalle((prev) => {
+            const sig = { ...prev };
+            nuevo.documentos.forEach((d) =>
+              d.repos.forEach((repo) =>
+                repo.ramas.forEach((x) => {
+                  const antes = sig[x.ramaId];
+                  sig[x.ramaId] = {
+                    encargados: antes?.encargados.trim() ? antes.encargados : x.encargados,
+                    cambios: antes?.cambios.trim() ? antes.cambios : x.motivo,
+                  };
+                }),
+              ),
+            );
+            return sig;
+          });
+        })
+        .catch(() => {});
+      return;
+    }
     setFase("cargando");
     try {
-      const r = await prepararDocumento(despliegueId);
+      const r = await prepararDocumento(despliegueIds);
       if (r.error || !r.datos) {
         setError(r.error ?? "No se pudo preparar el documento.");
         setFase("error");
@@ -181,6 +244,7 @@ export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
       }
       setPrep(d);
       setCommits(iniciales);
+      setGuardadas(d.guardadas);
       setDetalle(det);
       setTextos(t);
       setActivo(d.documentos[0].documento);
@@ -200,6 +264,45 @@ export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
   const ramasConFalta = (doc?.repos.flatMap((r) => r.ramas) ?? []).filter((r) => faltaDato(r.ramaId));
   const cambiarDetalle = (id: string, campo: "encargados" | "cambios", valor: string) =>
     setDetalle((prev) => ({ ...prev, [id]: { ...prev[id], [campo]: valor } }));
+
+  // Lo que ya está completo se guarda en la propia rama: así no se pierde si se recarga la página.
+  const detalleCompleto = () =>
+    (doc?.repos.flatMap((r) => r.ramas) ?? [])
+      .map((r) => ({ ramaId: r.ramaId, encargados: detalle[r.ramaId]?.encargados ?? "", cambios: detalle[r.ramaId]?.cambios ?? "" }))
+      .filter((i) => i.encargados.trim() && i.cambios.trim());
+
+  async function quitarGuardada(id: number) {
+    const r = await quitarCapturaGuardada(id);
+    if (!r.error) setGuardadas((prev) => prev.filter((g) => g.id !== id));
+  }
+
+  // Vuelve a leer qué capturas hay guardadas (después de generar, las que se subieron ya quedaron guardadas).
+  async function refrescarGuardadas() {
+    try {
+      const r = await prepararDocumento(despliegueIds);
+      if (r.datos) setGuardadas(r.datos.guardadas);
+    } catch {
+      /* si falla, la lista se actualiza la próxima vez que se abra */
+    }
+  }
+
+  async function guardarEnRamas() {
+    const items = detalleCompleto();
+    if (!items.length) {
+      setMensajeDetalle("Todavía no hay ninguna rama completa para guardar.");
+      return;
+    }
+    setGuardandoDetalle(true);
+    setMensajeDetalle("");
+    try {
+      const r = await guardarDetalleRamas(items);
+      setMensajeDetalle(r.error ?? r.mensaje ?? "Guardado.");
+    } catch {
+      setMensajeDetalle("No se pudo guardar. Inténtalo de nuevo.");
+    } finally {
+      setGuardandoDetalle(false);
+    }
+  }
 
   const cambiarTexto = (campo: keyof Omit<Textos, "instalacion">, valor: string) =>
     setTextos((prev) => ({ ...prev, [activo]: { ...prev[activo], [campo]: valor } }));
@@ -254,9 +357,14 @@ export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
       cargando: "Generando el documento…",
       exito: "Documento generado",
       fallo: "No se pudo generar el documento",
+      sinExito: prep.realizado, // si ya se desplegó, en lugar del éxito se pregunta si se borran las capturas
       accion: async () => {
+        // Antes de generar, lo escrito en el paso 4 queda guardado en las ramas.
+        const guardado = await guardarDetalleRamas(detalleCompleto());
+        if (guardado.error) return { error: guardado.error };
+
         const fd = new FormData();
-        fd.append("despliegueId", despliegueId);
+        despliegueIds.forEach((id) => fd.append("despliegueId", id));
         fd.append("documento", doc.documento);
         fd.append("datos", JSON.stringify(datos));
         const agregarImagenes = async (campo: string, archivos: File[]) => {
@@ -268,6 +376,7 @@ export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
         try {
           for (const repo of doc.repos) {
             for (const c of CAPTURAS) {
+              if (c.clave === "artefacto" && !prep.realizado) continue; // el artefacto va después del despliegue
               await agregarImagenes(`captura:${repo.proyectoId}:${c.clave}`, capturas[`${repo.proyectoId}|${c.clave}`] ?? []);
             }
           }
@@ -293,7 +402,36 @@ export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
         return { error: null, mensaje: `Se descargó «${nombre}».` };
       },
     });
-    if (!ok) setAbierto(true);
+    if (!ok) {
+      setAbierto(true);
+      return;
+    }
+
+    // Lo que se subió ya quedó guardado en el servidor: se limpia la lista local para no volver a subirlo.
+    setCapturas({});
+    void refrescarGuardadas();
+
+    // Ya desplegado: este suele ser el último documento. Se pregunta si se liberan las capturas guardadas.
+    if (prep.realizado) {
+      const borrar = await confirmar({
+        titulo: "Documento descargado",
+        mensaje:
+          `Se descargó «${nombre}». ¿Ya no necesitas generar este documento otra vez? ` +
+          "Si es así, borro las capturas guardadas de este día para no llenar la base de datos. " +
+          "Si pulsas Cancelar, se conservan.",
+        textoConfirmar: "Sí, borrar las capturas",
+        peligro: true,
+      });
+      if (borrar) {
+        const borrado = await ejecutar({
+          cargando: "Borrando las capturas…",
+          exito: "Capturas borradas",
+          fallo: "No se pudieron borrar las capturas",
+          accion: () => borrarCapturasDia(prep.fecha),
+        });
+        if (borrado) setGuardadas([]);
+      }
+    }
   }
 
   const campoTexto = (id: string, etiqueta: string, valor: string, alCambiar: (v: string) => void) => (
@@ -316,7 +454,7 @@ export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
   return (
     <>
       <button type="button" onClick={abrir} className="boton-secundario boton-chico">
-        Generar documento
+        {etiqueta}
       </button>
 
       <dialog ref={dialogo} aria-labelledby={`doc-titulo-${despliegueId}`} className="aviso" onClose={() => setAbierto(false)}>
@@ -481,13 +619,15 @@ export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
                     <>
                       <p className="mb-3 text-sm text-suave">
                         Todas son opcionales: solo salen en el documento las que subas.
+                        {!prep.realizado &&
+                          " Las capturas del artefacto desplegado se agregan después del despliegue: cuando lo marques como desplegado, aparecerá en «Despliegues realizados» para generar el documento otra vez con ellas."}
                       </p>
                       {doc.repos.map((repo) => (
                         <section key={repo.proyectoId} className="mb-5">
                           <h3 className="text-sm font-bold">
                             {repo.tipo} · <span className="font-mono">{repo.repo}</span>
                           </h3>
-                          {CAPTURAS.map((c) => {
+                          {CAPTURAS.filter((c) => c.clave !== "artefacto" || prep.realizado).map((c) => {
                             const clave = `${repo.proyectoId}|${c.clave}`;
                             return (
                               <ZonaCapturas
@@ -495,6 +635,10 @@ export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
                                 etiqueta={c.etiqueta}
                                 archivos={capturas[clave] ?? []}
                                 alCambiar={(nuevos) => setCapturas((prev) => ({ ...prev, [clave]: nuevos }))}
+                                guardadas={guardadas.filter(
+                                  (g) => g.documento === doc.documento && g.proyectoId === repo.proyectoId && g.clave === c.clave,
+                                )}
+                                alQuitarGuardada={quitarGuardada}
                               />
                             );
                           })}
@@ -506,6 +650,10 @@ export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
                           etiqueta="Captura de las variables de entorno"
                           archivos={capturas[`variables|${doc.documento}`] ?? []}
                           alCambiar={(nuevos) => setCapturas((prev) => ({ ...prev, [`variables|${doc.documento}`]: nuevos }))}
+                          guardadas={guardadas.filter(
+                            (g) => g.documento === doc.documento && g.proyectoId === null && g.clave === "variables",
+                          )}
+                          alQuitarGuardada={quitarGuardada}
                         />
                       </section>
                     </>
@@ -515,9 +663,24 @@ export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
                     <div>
                       <p className="mb-3 text-sm text-suave">
                         Cada rama debe tener su encargado y lo que se cambió: sin eso no se genera el documento. Lo que
-                        escribas aquí solo cambia este documento; para dejarlo guardado en la rama usa «Editar» en
-                        Ramas.
+                        completes se guarda en la rama (como su motivo y sus encargados) al generar el documento o con
+                        el botón de abajo, para que no se pierda.
                       </p>
+                      <div className="mb-3 flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={guardarEnRamas}
+                          disabled={guardandoDetalle}
+                          className="boton-secundario boton-chico"
+                        >
+                          {guardandoDetalle ? "Guardando…" : "Guardar en las ramas"}
+                        </button>
+                        {mensajeDetalle && (
+                          <p role="status" className="text-xs text-suave">
+                            {mensajeDetalle}
+                          </p>
+                        )}
+                      </div>
                       {ramasConFalta.length > 0 && (
                         <p role="alert" className="mb-3 border-l-4 border-peligro px-3 py-2 text-sm text-peligro">
                           Falta completar {ramasConFalta.length} {ramasConFalta.length === 1 ? "rama" : "ramas"}:{" "}
@@ -577,18 +740,18 @@ export function ModalDocumento({ despliegueId }: { despliegueId: string }) {
                         4,
                       )}
                       <p className="text-xs font-bold text-suave">Arriba, en «Información General»</p>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        {campoTexto("t-responsable", "Responsable del despliegue", t.responsable, (v) =>
-                          cambiarTexto("responsable", v),
-                        )}
-                        {campoTexto("t-correo", "Correo de contacto", t.correo, (v) => cambiarTexto("correo", v))}
-                      </div>
+                      <p className="text-xs text-suave">
+                        Los responsables salen solos: son los encargados de cada rama (paso 4).
+                      </p>
+                      {campoTexto("t-correo", "Correo de contacto (déjalo vacío para no mostrarlo)", t.correo, (v) =>
+                        cambiarTexto("correo", v),
+                      )}
                       <p className="pt-1 text-xs font-bold text-suave">Al final, en la tabla de «Aprobaciones»</p>
                       <div className="grid gap-3 sm:grid-cols-2">
                         {campoTexto("t-carga", "Responsable de carga", t.responsable_carga, (v) =>
                           cambiarTexto("responsable_carga", v),
                         )}
-                        {campoTexto("t-lider", "Líder de equipo", t.lider, (v) => cambiarTexto("lider", v))}
+                        {campoTexto("t-lider", "Revisado por", t.lider, (v) => cambiarTexto("lider", v))}
                       </div>
                       {doc.repos.map((repo) =>
                         areaTexto(

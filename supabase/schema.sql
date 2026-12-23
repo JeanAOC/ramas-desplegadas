@@ -278,3 +278,28 @@ create policy admin_documento_imagenes on public.documento_imagenes for all to a
 
 grant select, insert, update, delete on public.documento_config, public.documento_imagenes to authenticated;
 grant all on public.documento_config, public.documento_imagenes to service_role;
+
+-- ───────────── Capturas de los documentos de despliegue ─────────────
+-- Las capturas que se suben al generar un documento se guardan por fecha, para no tener que subirlas
+-- otra vez cuando el despliegue se marca como realizado y se agrega el artefacto. Al terminar, la app
+-- pregunta si se borran, para que la base no se llene. Se reducen a ~1600 px antes de subirse.
+create table if not exists public.despliegue_capturas (
+  id bigint generated always as identity primary key,
+  fecha date not null,
+  documento text not null,                                          -- SGDE o SGDE ADMIN
+  proyecto_id uuid references public.proyectos(id) on delete cascade, -- vacío = variables de entorno del documento
+  clave text not null,                                              -- aprobados | a_desplegar | desplegado | artefacto | variables
+  tipo text not null,                                               -- image/png o image/jpeg
+  base64 text not null,
+  creado_en timestamptz not null default now()
+);
+create index if not exists despliegue_capturas_idx on public.despliegue_capturas (fecha, documento);
+
+alter table public.despliegue_capturas enable row level security;
+drop policy if exists admin_despliegue_capturas on public.despliegue_capturas;
+create policy admin_despliegue_capturas on public.despliegue_capturas for all to authenticated
+  using (rol_actual() = 'administrador') with check (rol_actual() = 'administrador');
+
+grant select, insert, update, delete on public.despliegue_capturas to authenticated;
+grant all on public.despliegue_capturas to service_role;
+grant usage, select on all sequences in schema public to authenticated, service_role;

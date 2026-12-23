@@ -22,7 +22,14 @@ import {
   UnderlineType,
   WidthType,
 } from "docx";
-import { CAPTURAS, fechaDocumento, type DatosDocumento, type NombreDocumento } from "@/lib/documentos";
+import {
+  CAPTURAS,
+  claveFirmaPersona,
+  fechaDocumento,
+  separarNombres,
+  type DatosDocumento,
+  type NombreDocumento,
+} from "@/lib/documentos";
 import type { RepoCargado } from "@/lib/documento-datos";
 
 export type ImagenBuf = { data: Buffer; tipo: "png" | "jpg"; ancho: number; alto: number };
@@ -137,8 +144,10 @@ export async function construirDocumento(e: EntradaDocumento): Promise<Buffer> {
   hijos.push(titulo2("Información General"), espacio());
   hijos.push(vineta(`Nombre del Proyecto: ${nombreProyecto}`));
   hijos.push(vineta(`Fecha de Despliegue: ${fechaDocumento(e.fecha)}`));
-  hijos.push(vineta(`Responsable: ${datos.responsable}`));
-  hijos.push(vineta(`Correo de contacto: ${datos.correo}`));
+  // Responsables: los encargados de todas las ramas del documento, sin repetir y en el orden en que salen.
+  const responsables = Array.from(new Set(e.repos.flatMap((r) => r.ramas.flatMap((x) => separarNombres(encargadoDe(x))))));
+  hijos.push(vineta(`Responsables: ${responsables.join(", ")}`));
+  if (datos.correo.trim()) hijos.push(vineta(`Correo de contacto: ${datos.correo}`));
 
   hijos.push(titulo2("Descripción del Despliegue"));
   hijos.push(parrafo("Se despliega las siguientes actividades:"));
@@ -215,8 +224,10 @@ export async function construirDocumento(e: EntradaDocumento): Promise<Buffer> {
       [2600, 3000, 3310],
       ["Rol", "Nombre", "Firma/Confirmación"],
       [
+        // Primero cada responsable de las ramas (con su firma, si está subida), luego quien carga y, al final, quien revisa.
+        ...responsables.map((n) => ["Responsable", n, firma(claveFirmaPersona(n))]),
         ["Responsable de carga", datos.responsable_carga, firma("firma_responsable_carga")],
-        ["Líder de Equipo", datos.lider, firma("firma_lider")],
+        ["Revisado por", datos.lider, firma("firma_lider")],
       ],
     ),
   );

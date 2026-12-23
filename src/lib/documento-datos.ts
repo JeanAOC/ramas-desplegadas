@@ -23,10 +23,16 @@ export type RepoCargado = {
   documento: NombreDocumento;
   ramas: RamaCargada[];
 };
-export type DespliegueCargado = { fecha: string; repos: RepoCargado[]; sinDocumento: string[] };
+export type DespliegueCargado = {
+  fecha: string;
+  estado: string; // planificado | realizado | cancelado
+  repos: RepoCargado[];
+  sinDocumento: string[];
+};
 
 type FilaDespliegue = {
   fecha: string;
+  estado: string;
   ramas: {
     rama: {
       id: string;
@@ -44,22 +50,36 @@ type FilaDespliegue = {
   }[];
 };
 
-export async function cargarDespliegue(supabase: Cliente, despliegueId: string): Promise<DespliegueCargado | null> {
+/**
+ * Carga uno o varios despliegues de la MISMA fecha como un solo documento: las ramas se juntan y
+ * las repetidas se cuentan una vez. (Un día puede tener más de un despliegue registrado, pero el
+ * documento es uno por día, con un artefacto por FrontEnd y otro por BackEnd.)
+ */
+export async function cargarDespliegue(supabase: Cliente, ids: string[]): Promise<DespliegueCargado | null> {
+  if (!ids.length) return null;
   const { data, error } = await supabase
     .from("despliegues")
     .select(
-      "fecha, ramas:despliegue_ramas(rama:ramas(id, nombre, motivo, proyecto:proyectos(id, nombre, gitlab_path, documento, tipo_repo), encargados:ramas_encargados(nombre)))",
+      "fecha, estado, ramas:despliegue_ramas(rama:ramas(id, nombre, motivo, proyecto:proyectos(id, nombre, gitlab_path, documento, tipo_repo), encargados:ramas_encargados(nombre)))",
     )
-    .eq("id", despliegueId)
-    .single();
-  if (error || !data) return null;
-  const d = data as unknown as FilaDespliegue;
+    .in("id", ids);
+  if (error || !data?.length) return null;
+  const filas = data as unknown as FilaDespliegue[];
+  if (new Set(filas.map((f) => f.fecha)).size !== 1) return null; // solo se juntan despliegues de un mismo día
+  const d = {
+    fecha: filas[0].fecha,
+    // «realizado» solo si todos lo están: así el artefacto no se pide antes de tiempo.
+    estado: filas.every((f) => f.estado === "realizado") ? "realizado" : filas[0].estado,
+    ramas: filas.flatMap((f) => f.ramas),
+  };
 
   const repos = new Map<string, RepoCargado>();
   const sinDocumento: string[] = [];
+  const vistas = new Set<string>();
 
   for (const { rama } of d.ramas) {
-    if (!rama) continue;
+    if (!rama || vistas.has(rama.id)) continue;
+    vistas.add(rama.id);
     const p = rama.proyecto;
     const tipo = p?.tipo_repo === "FrontEnd" || p?.tipo_repo === "BackEnd" ? p.tipo_repo : null;
     if (!p || !esDocumento(p.documento) || !tipo) {
@@ -87,7 +107,7 @@ export async function cargarDespliegue(supabase: Cliente, despliegueId: string):
   const lista = [...repos.values()].sort(
     (a, b) => (a.tipo === b.tipo ? 0 : a.tipo === "FrontEnd" ? -1 : 1) || a.repo.localeCompare(b.repo),
   );
-  return { fecha: d.fecha, repos: lista, sinDocumento };
+  return { fecha: d.fecha, estado: d.estado, repos: lista, sinDocumento };
 }
 
 export async function cargarConfig(supabase: Cliente, documento: NombreDocumento): Promise<ConfigDocumento> {
@@ -104,6 +124,42 @@ export async function cargarConfig(supabase: Cliente, documento: NombreDocumento
     requisitos: c.requisitos ?? "No aplica",
     observaciones: c.observaciones ?? "No aplica",
   };
+}
+
+export type FilaCaptura = {
+  id: number;
+  documento: string;
+  proyecto_id: string | null;
+  clave: string;
+  tipo: string;
+  base64: string;
+};
+
+/** Capturas guardadas de un día (con la imagen). Devuelve null si la tabla aún no existe o falla la lectura. */
+export async function cargarCapturas(supabase: Cliente, fecha: string, documento?: string): Promise<FilaCaptura[] | null> {
+  let consulta = supabase
+    .from("despliegue_capturas")
+    .select("id, documento, proyecto_id, clave, tipo, base64")
+    .eq("fecha", fecha)
+    .order("id");
+  if (documento) consulta = consulta.eq("documento", documento);
+  const { data, error } = await consulta;
+  if (error) return null;
+  return (data ?? []) as FilaCaptura[];
+}
+
+/** Solo los datos de las capturas guardadas de un día (sin las imágenes). Vacío si la tabla no existe. */
+export async function listarCapturas(
+  supabase: Cliente,
+  fecha: string,
+): Promise<{ id: number; documento: string; proyecto_id: string | null; clave: string }[]> {
+  const { data, error } = await supabase
+    .from("despliegue_capturas")
+    .select("id, documento, proyecto_id, clave")
+    .eq("fecha", fecha)
+    .order("id");
+  if (error) return [];
+  return (data ?? []) as { id: number; documento: string; proyecto_id: string | null; clave: string }[];
 }
 
 export type ImagenFija = { clave: string; tipo: string; base64: string };

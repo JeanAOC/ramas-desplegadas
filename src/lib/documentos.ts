@@ -27,6 +27,25 @@ export const IMAGENES_FIJAS = [
 export const esClaveImagenFija = (v: unknown): v is (typeof IMAGENES_FIJAS)[number]["clave"] =>
   IMAGENES_FIJAS.some((i) => i.clave === v);
 
+/** Clave de la firma de un responsable: «firma:» + su nombre sin tildes ni espacios (p. ej. «firma:josselyn_jacome»). */
+export const claveFirmaPersona = (nombre: string) =>
+  "firma:" +
+  nombre
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 60);
+
+/** Cualquier imagen que se puede guardar: las fijas o la firma de una persona. */
+export const esClaveImagen = (v: unknown): v is string =>
+  esClaveImagenFija(v) || (typeof v === "string" && /^firma:[a-z0-9_]{1,60}$/.test(v));
+
+/** Separa «Ana, Luis» en nombres sueltos, sin repetir. */
+export const separarNombres = (texto: string) =>
+  Array.from(new Set(texto.split(/[,;]/).map((s) => s.trim()).filter(Boolean)));
+
 export type ConfigDocumento = {
   responsable: string;
   correo: string;
@@ -80,9 +99,21 @@ export type DocumentoPreparado = {
   config: ConfigDocumento;
 };
 
+// Una captura ya guardada (solo sus datos; la imagen se pide aparte para no mandar megas de más).
+export type CapturaGuardada = {
+  id: number;
+  documento: NombreDocumento;
+  proyectoId: string | null; // null = variables de entorno del documento
+  clave: string;
+};
+
+export const MAX_CAPTURAS_POR_ZONA = 10;
+
 export type PreparacionDespliegue = {
   fecha: string; // AAAA-MM-DD
+  realizado: boolean; // ya se marcó como desplegado: solo entonces se pueden agregar las capturas del artefacto
   documentos: DocumentoPreparado[];
+  guardadas: CapturaGuardada[]; // capturas ya guardadas de este día
   sinDocumento: string[]; // ramas cuyo proyecto aún no tiene documento asignado
   faltanImagenes: string[]; // etiquetas de las imágenes fijas que aún no se han subido
   gitlabListo: boolean;
