@@ -45,6 +45,7 @@ export type RamaFila = {
   motivo: string | null;
   solicitante: string | null;
   fecha_creacion: string | null;
+  ultimo_commit?: string | null; // fecha y hora del último commit en GitLab (la llena la sincronización)
   url: string | null;
   estado: EstadoRama;
   origen: "excel" | "gitlab" | "manual";

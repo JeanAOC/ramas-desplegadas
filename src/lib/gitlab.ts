@@ -9,6 +9,7 @@ export type RamaGitlab = {
   fecha: string | null; // fecha del último commit (AAAA-MM-DD, hora local)
   fechaHora: string | null; // fecha y hora del último commit (AAAA-MM-DD HH:mm, hora local)
   commitSha: string | null; // hash completo del último commit
+  commitIso: string | null; // fecha y hora exactas del último commit (ISO, con zona), tal como las da GitLab
   commitTitulo: string | null; // primera línea del mensaje del último commit
   commitAutor: string | null; // quién hizo el último commit
   commitUrl: string | null;
@@ -85,6 +86,7 @@ export async function listarRamas(gitlabPath: string): Promise<RamaGitlab[]> {
         fecha: fechaHora?.slice(0, 10) ?? null,
         fechaHora,
         commitSha: b.commit?.id ?? null,
+        commitIso: b.commit?.committed_date ?? null,
         commitTitulo: b.commit?.title ?? null,
         commitAutor: b.commit?.author_name ?? null,
         commitUrl: b.commit?.web_url ?? null,
@@ -170,6 +172,7 @@ export async function consultarRama(gitlabPath: string, nombre: string): Promise
         fecha: fechaHora?.slice(0, 10) ?? null,
         fechaHora,
         commitSha: b.commit?.id ?? null,
+        commitIso: b.commit?.committed_date ?? null,
         commitTitulo: b.commit?.title ?? null,
         commitAutor: b.commit?.author_name ?? null,
         commitUrl: b.commit?.web_url ?? null,

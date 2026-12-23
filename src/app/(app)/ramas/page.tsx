@@ -27,6 +27,17 @@ type Filtros = {
 const OPCIONES_POR_PAGINA = [5, 10, 20, 30];
 const POR_PAGINA_INICIAL = 20;
 
+// Fecha y hora del último commit, en la zona horaria de la empresa (ZONA_HORARIA, por defecto Colombia).
+// Si la rama aún no tiene esa fecha, se muestra la que tenía registrada.
+function fechaCommit(iso: string | null | undefined, respaldo: string | null) {
+  if (!iso) return respaldo ?? "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return respaldo ?? "—";
+  return d
+    .toLocaleString("sv-SE", { timeZone: process.env.ZONA_HORARIA || "America/Bogota", hour12: false })
+    .slice(0, 16);
+}
+
 // Solo se aceptan fechas con formato AAAA-MM-DD.
 const fechaValida = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "");
 
@@ -42,31 +53,48 @@ export default async function Ramas({ searchParams }: { searchParams: Promise<Fi
   const porPagina = OPCIONES_POR_PAGINA.includes(pedido) ? pedido : POR_PAGINA_INICIAL;
   const paginaPedida = Math.max(1, Number(f.pagina) || 1);
 
-  let consulta = supabase
-    .from("ramas")
-    .select(
-      "id, nombre, motivo, solicitante, fecha_creacion, url, estado, origen, existe_en_gitlab, mergeada_a_produccion, numero_caso, tiene_plan, proyecto:proyectos(id, nombre), encargados:ramas_encargados(nombre)",
-      { count: "exact" },
-    )
-    .order("fecha_creacion", { ascending: false, nullsFirst: false })
-    .order("nombre");
-
-  if (f.proyecto) consulta = consulta.eq("proyecto_id", f.proyecto);
-  if (f.estado) consulta = consulta.eq("estado", f.estado);
   const desde = fechaValida(f.desde);
   const hasta = fechaValida(f.hasta);
-  if (desde) consulta = consulta.gte("fecha_creacion", desde);
-  if (hasta) consulta = consulta.lte("fecha_creacion", hasta);
-  if (f.motivo === "falta") consulta = consulta.or("motivo.is.null,motivo.eq.").neq("estado", "archivada");
-  if (f.plan === "con") consulta = consulta.eq("tiene_plan", true);
-  if (f.plan === "sin") consulta = consulta.eq("tiene_plan", false);
-  if (f.q) {
-    // se quitan comas y paréntesis para no romper el filtro de PostgREST
-    const q = f.q.replace(/[,()%]/g, " ").trim();
-    if (q) consulta = consulta.or(`nombre.ilike.%${q}%,motivo.ilike.%${q}%,numero_caso.ilike.%${q}%`);
-  }
 
-  let resultado = await consulta.range((paginaPedida - 1) * porPagina, paginaPedida * porPagina - 1);
+  // La lista se ordena por la fecha y hora del último commit (las más recientes primero) y los filtros
+  // de fecha también usan esa fecha. Si todavía falta la columna «ultimo_commit» (falta correr el SQL),
+  // se usa el orden de antes: por la fecha de creación.
+  const construir = (conUltimoCommit: boolean) => {
+    const campoFecha = conUltimoCommit ? "ultimo_commit" : "fecha_creacion";
+    let consulta = supabase
+      .from("ramas")
+      .select(
+        `id, nombre, motivo, solicitante, fecha_creacion${conUltimoCommit ? ", ultimo_commit" : ""}, url, estado, origen, existe_en_gitlab, mergeada_a_produccion, numero_caso, tiene_plan, proyecto:proyectos(id, nombre), encargados:ramas_encargados(nombre)`,
+        { count: "exact" },
+      );
+    consulta = conUltimoCommit
+      ? consulta
+          .order("ultimo_commit", { ascending: false, nullsFirst: false })
+          .order("fecha_creacion", { ascending: false, nullsFirst: false })
+          .order("nombre")
+      : consulta.order("fecha_creacion", { ascending: false, nullsFirst: false }).order("nombre");
+
+    if (f.proyecto) consulta = consulta.eq("proyecto_id", f.proyecto);
+    if (f.estado) consulta = consulta.eq("estado", f.estado);
+    if (desde) consulta = consulta.gte(campoFecha, desde);
+    if (hasta) consulta = consulta.lte(campoFecha, conUltimoCommit ? `${hasta}T23:59:59-05:00` : hasta);
+    if (f.motivo === "falta") consulta = consulta.or("motivo.is.null,motivo.eq.").neq("estado", "archivada");
+    if (f.plan === "con") consulta = consulta.eq("tiene_plan", true);
+    if (f.plan === "sin") consulta = consulta.eq("tiene_plan", false);
+    if (f.q) {
+      // se quitan comas y paréntesis para no romper el filtro de PostgREST
+      const q = f.q.replace(/[,()%]/g, " ").trim();
+      if (q) consulta = consulta.or(`nombre.ilike.%${q}%,motivo.ilike.%${q}%,numero_caso.ilike.%${q}%`);
+    }
+    return consulta;
+  };
+
+  let conUltimoCommit = true;
+  let resultado = await construir(true).range((paginaPedida - 1) * porPagina, paginaPedida * porPagina - 1);
+  if (resultado.error) {
+    conUltimoCommit = false;
+    resultado = await construir(false).range((paginaPedida - 1) * porPagina, paginaPedida * porPagina - 1);
+  }
 
   const total = resultado.count ?? 0;
   const paginas = Math.max(1, Math.ceil(total / porPagina));
@@ -74,7 +102,7 @@ export default async function Ramas({ searchParams }: { searchParams: Promise<Fi
 
   // Si pidieron una página que ya no existe (p. ej. tras filtrar), se muestra la última.
   if (!resultado.error && paginaPedida > paginas && total > 0) {
-    resultado = await consulta.range((pagina - 1) * porPagina, pagina * porPagina - 1);
+    resultado = await construir(conUltimoCommit).range((pagina - 1) * porPagina, pagina * porPagina - 1);
   }
   const { data, error } = resultado;
   const ramas = (data ?? []) as unknown as RamaFila[];
@@ -98,8 +126,8 @@ export default async function Ramas({ searchParams }: { searchParams: Promise<Fi
   //   ≥ @3xl : Rama · Motivo (con encargados y fecha debajo) · Estado · Editar
   //   ≥ @6xl : tabla completa, con Encargados y Creada en columnas propias
   const columnas = editor
-    ? "@3xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.5fr)_12rem_5.5rem] @6xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)_minmax(0,0.8fr)_6.5rem_12rem_5.5rem]"
-    : "@3xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.5fr)_12rem] @6xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)_minmax(0,0.8fr)_6.5rem_12rem]";
+    ? "@3xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.5fr)_12rem_5.5rem] @6xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)_minmax(0,0.8fr)_9rem_12rem_5.5rem]"
+    : "@3xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.5fr)_12rem] @6xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)_minmax(0,0.8fr)_9rem_12rem]";
 
   return (
     <div>
@@ -154,7 +182,7 @@ export default async function Ramas({ searchParams }: { searchParams: Promise<Fi
           </select>
         </div>
         <div>
-          <label htmlFor="desde" className="etiqueta-campo">Creada desde</label>
+          <label htmlFor="desde" className="etiqueta-campo">Último commit desde</label>
           <input id="desde" name="desde" type="date" defaultValue={desde} max={hasta || undefined} className="campo mt-1" />
         </div>
         <div>
@@ -188,7 +216,7 @@ export default async function Ramas({ searchParams }: { searchParams: Promise<Fi
               <span>Rama</span>
               <span>Motivo</span>
               <span className="hidden @6xl:block">Encargados</span>
-              <span className="hidden @6xl:block">Creada</span>
+              <span className="hidden @6xl:block">Último commit</span>
               <span>Estado</span>
               {editor && <span className="sr-only">Acciones</span>}
             </div>
@@ -228,12 +256,12 @@ export default async function Ramas({ searchParams }: { searchParams: Promise<Fi
                         </span>
                       )}
                       <p className="mt-1 text-xs text-suave @6xl:hidden">
-                        {encargados || "Sin encargados"} · <span className="tabular-nums">{r.fecha_creacion ?? "sin fecha"}</span>
+                        {encargados || "Sin encargados"} · <span className="tabular-nums">{fechaCommit(r.ultimo_commit, r.fecha_creacion)}</span>
                       </p>
                     </div>
 
                     <p className="hidden min-w-0 text-suave @6xl:block">{encargados || "—"}</p>
-                    <p className="hidden whitespace-nowrap tabular-nums text-suave @6xl:block">{r.fecha_creacion ?? "—"}</p>
+                    <p className="hidden whitespace-nowrap tabular-nums text-suave @6xl:block">{fechaCommit(r.ultimo_commit, r.fecha_creacion)}</p>
 
                     <div className="min-w-0">
                       {editor ? (

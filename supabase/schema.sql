@@ -230,6 +230,27 @@ alter table public.ramas add column if not exists numero_caso text;
 alter table public.ramas add column if not exists tiene_plan boolean not null default false;
 create index if not exists ramas_numero_caso_idx on public.ramas (numero_caso);
 
+-- ───────────── Último commit de cada rama ─────────────
+-- La lista de Ramas se ordena por la fecha y hora del último commit. La sincronización con GitLab la
+-- mantiene al día; mientras tanto se usa la fecha que ya tenía la rama. Es seguro volver a ejecutarlo.
+alter table public.ramas add column if not exists ultimo_commit timestamptz;
+update public.ramas set ultimo_commit = fecha_creacion::timestamptz
+  where ultimo_commit is null and fecha_creacion is not null;
+create index if not exists ramas_ultimo_commit_idx on public.ramas (ultimo_commit desc nulls last);
+
+-- Una rama nueva (registrada desde la app) arranca con su fecha de creación, para que no se vaya al final.
+create or replace function public.rama_ultimo_commit_inicial() returns trigger
+language plpgsql as $$
+begin
+  if new.ultimo_commit is null then
+    new.ultimo_commit := coalesce(new.fecha_creacion::timestamptz, now());
+  end if;
+  return new;
+end $$;
+drop trigger if exists ramas_ultimo_commit on public.ramas;
+create trigger ramas_ultimo_commit before insert on public.ramas
+  for each row execute function public.rama_ultimo_commit_inicial();
+
 -- ───────────── Documentos de despliegue (Word) ─────────────
 -- Cada proyecto pertenece a un documento ("SGDE" o "SGDE ADMIN") y es FrontEnd o BackEnd.
 -- Es seguro volver a ejecutar todo este bloque.

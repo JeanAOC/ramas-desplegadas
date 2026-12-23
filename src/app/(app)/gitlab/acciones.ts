@@ -390,12 +390,38 @@ export async function sincronizarGitlab(): Promise<Resultado> {
 
   for (const p of proyectos) {
     try {
-      const fechasGitlab = new Map((await listarRamas(p.gitlab_path)).map((r) => [r.nombre, r.fecha]));
+      const ramasGitlab = await listarRamas(p.gitlab_path);
+      const fechasGitlab = new Map(ramasGitlab.map((r) => [r.nombre, r.fecha]));
+      const commitsGitlab = new Map(ramasGitlab.map((r) => [r.nombre, r.commitIso]));
       const enGitlab = new Set(fechasGitlab.keys());
-      const { data: ramas } = await supabase
+
+      type FilaRama = { id: string; nombre: string; fecha_creacion: string | null; ultimo_commit?: string | null };
+      const lectura = await supabase
         .from("ramas")
-        .select("id, nombre, fecha_creacion")
+        .select("id, nombre, fecha_creacion, ultimo_commit")
         .eq("proyecto_id", p.id);
+      // Si todavía falta la columna «ultimo_commit» (falta correr el SQL), se sigue sin ella.
+      const conUltimoCommit = !lectura.error;
+      const ramas = (
+        conUltimoCommit
+          ? lectura.data
+          : (await supabase.from("ramas").select("id, nombre, fecha_creacion").eq("proyecto_id", p.id)).data
+      ) as FilaRama[] | null;
+
+      // La fecha y hora exacta del último commit de cada rama: con ella se ordena la lista de Ramas.
+      if (conUltimoCommit) {
+        const distintas = (ramas ?? []).filter((r) => {
+          const iso = commitsGitlab.get(r.nombre);
+          return !!iso && (!r.ultimo_commit || new Date(r.ultimo_commit).getTime() !== new Date(iso).getTime());
+        });
+        for (let i = 0; i < distintas.length; i += 8) {
+          await Promise.all(
+            distintas.slice(i, i + 8).map((r) =>
+              supabase.from("ramas").update({ ultimo_commit: commitsGitlab.get(r.nombre) }).eq("id", r.id),
+            ),
+          );
+        }
+      }
 
       // Las ramas que quedaron sin fecha toman la de su último commit en GitLab.
       const sinFecha = (ramas ?? []).filter((r) => !r.fecha_creacion && fechasGitlab.get(r.nombre));
